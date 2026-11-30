@@ -1,0 +1,123 @@
+# Backend de SaveClip
+
+La app funciona sola con el **motor simulado** (`EXPO_PUBLIC_PROVIDER=mock`). Para descargar de verdad
+YouTube, TikTok, Instagram y Facebook en **360p, 480p, 720p, 1080p, 2K y 4K** hace falta este backend.
+
+## Por qué hace falta un servidor
+
+- En YouTube, desde 720p el **audio y el video vienen separados**. Unirlos requiere `ffmpeg`, que no corre en el teléfono.
+- Las plataformas cambian sus sistemas seguido. `yt-dlp` se actualiza a diario; actualizarlo en el servidor
+  arregla a todos los usuarios sin publicar una nueva versión de la app.
+- Algunos CDN exigen cabeceras o cookies que solo el servidor puede enviar.
+
+## Cómo funciona
+
+```
+App ──POST /resolve {url}──▶ Backend ──yt-dlp -J──▶ plataforma
+ ◀── { title, thumbnail, formats:[360p..4K] } ──┘
+App ──GET /download?t=<token firmado>──▶ Backend ──ffmpeg (video+audio, sin recodificar)──▶ stream MP4
+```
+
+- `mode: "direct"`: el teléfono descarga del CDN (solo archivos con audio en CDN de `DIRECT_HOSTS`).
+- `mode: "proxy"`: el backend une y entrega en streaming. **No guarda nada en disco.** Es lo normal en YouTube.
+  Consume ancho de banda del servidor: ver `docs` de hosting en la Parte 3.
+
+## Contrato
+
+### `GET /health` → `200 { "ok": true, "uptime": 123 }`
+
+### `POST /resolve`
+Cuerpo `application/json` (máx. 4 KB): `{ "url": "https://www.youtube.com/watch?v=..." }`
+
+Respuesta `200`:
+```json
+{
+  "id": "abc123",
+  "platform": "youtube",
+  "title": "Título",
+  "thumbnail": "https://...",
+  "duration": 212,
+  "formats": [
+    { "id": "h2160", "height": 2160, "quality": "4K", "sizeBytes": 250000000, "mime": "video/mp4", "ext": "mp4",
+      "hasAudio": true, "mode": "proxy", "url": "https://tu-backend/download?t=<token>" },
+    { "id": "h360", "height": 360, "quality": "360p", "...": "..." }
+  ]
+}
+```
+Solo se listan las calidades que el video **realmente tiene**. Si el video no tiene 4K, no aparece.
+
+### `GET /download?t=<token>`
+Token firmado (HMAC-SHA256), válido 15 min. Responde `video/mp4` en streaming (MP4 fragmentado).
+No hay `Content-Length`: se envía `X-Estimated-Size` y la app calcula el progreso con el tamaño estimado.
+**No admite reanudación**: si se corta, la app reinicia esa descarga.
+
+### Errores
+`{ "error": { "code": "...", "message": "..." } }`
+
+| Código | HTTP | Significado |
+|---|---|---|
+| `INVALID_URL` | 400 | Enlace mal formado, no https, con credenciales, IP o puerto raro |
+| `UNSUPPORTED_PLATFORM` | 400 | Dominio fuera de la allowlist |
+| `INVALID_TOKEN` | 401 | Token inválido o vencido |
+| `PRIVATE_CONTENT` | 403 | Privado / requiere iniciar sesión |
+| `NOT_AVAILABLE` | 404 | Eliminado o no existe |
+| `PAYLOAD_TOO_LARGE` | 413 | Cuerpo demasiado grande |
+| `DRM_PROTECTED` | 422 | Contenido con DRM (no se procesa) |
+| `RATE_LIMITED` | 429 | Límite por IP o servidor ocupado |
+| `RESOLVER_DOWN` | 502 | El extractor falló (la plataforma cambió o bloqueó al servidor) |
+| `TIMEOUT` | 504 | El extractor tardó demasiado |
+
+## Correr en local (para probar)
+
+```bash
+cd backend
+cp .env.example .env        # pon APP_SECRET (openssl rand -hex 32)
+docker compose up --build   # incluye yt-dlp y ffmpeg
+curl http://localhost:8787/health
+```
+Sin Docker: instala `yt-dlp` y `ffmpeg` en tu PC y ejecuta `npm start` (Node 20+).
+Tests (no necesitan yt-dlp ni ffmpeg, usan simulados): `npm test`.
+
+### Conectar la app
+En la raíz del proyecto, archivo `.env`:
+```
+EXPO_PUBLIC_PROVIDER=real
+EXPO_PUBLIC_RESOLVER_URL=http://192.168.X.X:8787   # la IP de tu PC en la misma red Wi-Fi
+```
+Con Expo Go se permite `http://` en desarrollo. Para una build de producción usa **https** (obligatorio).
+Si tu teléfono no llega a tu PC, un túnel https como `cloudflared tunnel --url http://localhost:8787` lo resuelve.
+
+## Seguridad ya incluida
+- Allowlist estricta de dominios, solo https, sin IPs ni puertos (defensa SSRF).
+- `yt-dlp` y `ffmpeg` se ejecutan **sin shell**, con argumentos en lista y `--` antes de la URL.
+- `ffmpeg` con `-protocol_whitelist https,tls,tcp` y límite de tamaño (`-fs`).
+- Tokens firmados y de corta vida; comparación en tiempo constante.
+- Límite por IP, tope de descargas y extracciones simultáneas, tiempos máximos.
+- Contenedor sin root, sistema de archivos de solo lectura, sin capacidades, con límites de CPU/RAM.
+- Logs mínimos: método, ruta (sin token) y estado. **Nunca** enlaces ni IPs.
+
+## Pendiente para la Parte 3 (no está resuelto aquí)
+- Autenticación de la app (token de aplicación de corta vida) y Cloudflare/WAF delante.
+- Protección DNS-rebinding con firewall de salida.
+- Actualización automática de `yt-dlp` (reconstruir la imagen a diario o semanal).
+- **YouTube bloquea con frecuencia las IP de servidores** ("confirma que no eres un bot"). El backend lo
+  reporta como `RESOLVER_DOWN`. No se incluye evasión (rotación de IP, cuentas falsas): es la decisión de diseño
+  de la Parte 3 y tiene riesgo de hosting y de políticas.
+- Política de uso aceptable de cada hosting: algunos prohíben este tipo de servicio.
+
+## Tablas futuras (no implementadas; solo diseño)
+| Tabla | Campos clave |
+|---|---|
+| `users` | id, created_at, status |
+| `devices` | id, user_id, app_version, platform, last_seen_at |
+| `downloads` | id, user_id, platform, status, height, size_bytes, created_at (sin guardar la URL) |
+| `jobs` | id, device_id, state, started_at, finished_at, error_code |
+| `rate_limits` | key (device/ip), window_start, count |
+| `provider_logs` | id, extractor_version, error_code, count, day (agregado, sin datos personales) |
+
+## Migración del historial a SQLite
+Hoy el historial vive en AsyncStorage (zustand persist). Si supera unos miles de registros, migrar a `expo-sqlite`
+con una tabla `history(id TEXT PRIMARY KEY, page_url TEXT, platform TEXT, title TEXT, thumbnail TEXT, duration REAL,
+quality TEXT, status TEXT, error TEXT, size_bytes INTEGER, created_at INTEGER, asset_id TEXT, file_path TEXT)`
+e implementar `addEntry/filterEntries` (en `src/features/history/services/historyPolicy.js`) como consultas SQL.
+El resto de la app no cambia: solo usa el store.

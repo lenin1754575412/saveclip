@@ -1,0 +1,77 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+
+import { isSafeMediaUrl, validatePageUrl } from '../src/allowlist.js';
+import { mapYtdlpError } from '../src/errors.js';
+import { buildFfmpegArgs } from '../src/stream.js';
+import { signToken, verifyToken } from '../src/token.js';
+
+test('allowlist: acepta las 4 plataformas y normaliza', () => {
+  assert.equal(validatePageUrl('https://youtu.be/abc123#t=1').platform, 'youtube');
+  assert.equal(validatePageUrl('https://www.tiktok.com/@a/video/1').platform, 'tiktok');
+  assert.equal(validatePageUrl('https://fb.watch/xyz/').platform, 'facebook');
+  assert.equal(validatePageUrl('https://www.instagram.com/reel/abc/').platform, 'instagram');
+  assert.ok(!validatePageUrl('https://youtu.be/abc123#t=1').url.includes('#'));
+});
+
+test('allowlist: rechaza SSRF y trucos de URL', () => {
+  const bad = [
+    'http://youtube.com/watch?v=1',
+    'https://youtube.com.evil.io/watch',
+    'https://user@youtube.com/',
+    'https://127.0.0.1/',
+    'https://169.254.169.254/latest/meta-data',
+    'https://[::1]/',
+    'https://youtube.com:8443/x',
+    'https://localhost/',
+    'file:///etc/passwd',
+    'https://youtube.com/\nHost: evil',
+    '',
+    'x'.repeat(3000),
+  ];
+  for (const url of bad) assert.throws(() => validatePageUrl(url), (e) => ['INVALID_URL', 'UNSUPPORTED_PLATFORM'].includes(e.code), url);
+  assert.throws(() => validatePageUrl('https://example.com/x'), (e) => e.code === 'UNSUPPORTED_PLATFORM');
+});
+
+test('isSafeMediaUrl: solo https públicos', () => {
+  assert.ok(isSafeMediaUrl('https://rr1---sn-x.googlevideo.com/v'));
+  for (const u of ['http://a.com/x', 'https://10.0.0.1/x', 'https://a.local/x', 'file:///x', 'https://u:p@a.com/x']) assert.ok(!isSafeMediaUrl(u), u);
+});
+
+test('token: firma, vence y detecta manipulación', () => {
+  const t = signToken({ u: 'x', h: 720 }, 'secret', 60, 1_000_000);
+  assert.deepEqual({ ...verifyToken(t, 'secret', 1_000_000) }, { u: 'x', h: 720, exp: 1_060 } /* exp va en segundos */);
+  assert.throws(() => verifyToken(t, 'otro-secreto', 1_000_000), (e) => e.code === 'INVALID_TOKEN');
+  assert.throws(() => verifyToken(t, 'secret', 1_000_000 + 61_000), (e) => e.code === 'INVALID_TOKEN');
+  const [body, sig] = t.split('.');
+  const forged = Buffer.from(JSON.stringify({ u: 'evil', h: 720, exp: 9e9 })).toString('base64url');
+  assert.throws(() => verifyToken(`${forged}.${sig}`, 'secret', 1_000_000), (e) => e.code === 'INVALID_TOKEN');
+  assert.throws(() => verifyToken('basura', 'secret'), (e) => e.code === 'INVALID_TOKEN');
+  assert.ok(body);
+});
+
+test('errores de yt-dlp se clasifican bien', () => {
+  assert.equal(mapYtdlpError("Sign in to confirm you're not a bot").code, 'RESOLVER_DOWN');
+  assert.equal(mapYtdlpError('Private video. Sign in if you...').code, 'PRIVATE_CONTENT');
+  assert.equal(mapYtdlpError('Video unavailable').code, 'NOT_AVAILABLE');
+  assert.equal(mapYtdlpError('HTTP Error 429: Too Many Requests').code, 'RATE_LIMITED');
+  assert.equal(mapYtdlpError('This video is DRM protected').code, 'DRM_PROTECTED');
+  assert.equal(mapYtdlpError('algo raro').code, 'RESOLVER_DOWN');
+});
+
+test('ffmpeg: restringe protocolos, limita tamaño y filtra cabeceras', () => {
+  const args = buildFfmpegArgs(
+    {
+      video: { url: 'https://a.googlevideo.com/v', http_headers: { Referer: 'https://x', 'X-Evil': 'no', Cookie: 'a=1\r\nInjected: 1' } },
+      audio: { url: 'https://a.googlevideo.com/a' },
+    },
+    { maxBytes: 1000 },
+  );
+  assert.equal(args[args.indexOf('-protocol_whitelist') + 1], 'https,tls,tcp');
+  assert.equal(args[args.indexOf('-fs') + 1], '1000');
+  const headers = args[args.indexOf('-headers') + 1];
+  assert.ok(headers.includes('Referer: https://x'));
+  assert.ok(!headers.includes('X-Evil'));
+  assert.ok(!/\r\nInjected/.test(headers));
+  assert.deepEqual(args.filter((a) => a === '-i').length, 2);
+});
