@@ -8,7 +8,14 @@ import { getMediaPermission } from '@/core/permissions';
 import { devHttpHosts } from '@/core/resolvers/ApiResolver';
 import { buildFileName, extensionFromMime } from '@/core/security/sanitizeFilename';
 import { validateDownloadUrl } from '@/core/security/validateUrl';
-import { deleteQuiet, ensureTmpDir, fileSize, freeSpace, saveToAlbum, TMP_DIR } from '@/core/storage';
+import {
+  deleteQuiet,
+  ensureTmpDir,
+  fileSize,
+  freeSpace,
+  saveToAlbum,
+  TMP_DIR,
+} from '@/core/storage';
 import { logger } from '@/core/logger';
 import { useHistoryStore } from '@/features/history/store/history.store';
 
@@ -35,7 +42,8 @@ const intents = new Map(); // id -> 'pause' | 'cancel' | 'toolarge' (qué pidió
 const meters = new Map(); // id -> { t, bytes, speed, lastUi } para velocidad y ETA
 const running = new Set();
 
-const isMimeAllowed = (mime) => ALLOWED_MIME_PREFIXES.some((p) => String(mime).toLowerCase().startsWith(p));
+const isMimeAllowed = (mime) =>
+  ALLOWED_MIME_PREFIXES.some((p) => String(mime).toLowerCase().startsWith(p));
 
 /* ------------------------------ API pública ------------------------------ */
 
@@ -43,9 +51,12 @@ const isMimeAllowed = (mime) => ALLOWED_MIME_PREFIXES.some((p) => String(mime).t
 function enqueue({ pageUrl, info, format, albumName }) {
   validateDownloadUrl(format.url, { allowHttpHosts: devHttpHosts() });
   if (!isMimeAllowed(format.mime)) throw new AppError('UNSUPPORTED_STREAM');
-  if (format.sizeBytes && format.sizeBytes > LIMITS.maxFileBytes) throw new AppError('FILE_TOO_LARGE');
+  if (format.sizeBytes && format.sizeBytes > LIMITS.maxFileBytes)
+    throw new AppError('FILE_TOO_LARGE');
 
-  const id = `${String(info.id).replace(/[^\w-]/g, '').slice(0, 30)}-${format.height ?? 'x'}-${Date.now().toString(36)}`;
+  const id = `${String(info.id)
+    .replace(/[^\w-]/g, '')
+    .slice(0, 30)}-${format.height ?? 'x'}-${Date.now().toString(36)}`;
   queue().add({
     id,
     pageUrl,
@@ -154,7 +165,8 @@ function checkResponse(result) {
   if (status >= 400) throw new AppError('NOT_AVAILABLE'); // 403/404: enlace vencido o retirado
   const mime = result?.mimeType ?? '';
   // Un enlace vencido suele devolver una página HTML en vez del video.
-  if (mime && !isMimeAllowed(mime) && !/octet-stream/i.test(mime)) throw new AppError('NOT_AVAILABLE');
+  if (mime && !isMimeAllowed(mime) && !/octet-stream/i.test(mime))
+    throw new AppError('NOT_AVAILABLE');
 }
 
 function makeProgressCallback(id) {
@@ -173,9 +185,10 @@ function makeProgressCallback(id) {
     }
 
     // Si el servidor no envía Content-Length (proxy con ffmpeg) se usa el tamaño estimado.
-    const total = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : item.sizeBytes ?? 0;
+    const total = totalBytesExpectedToWrite > 0 ? totalBytesExpectedToWrite : (item.sizeBytes ?? 0);
     const progress = total > 0 ? Math.min(0.99, totalBytesWritten / total) : 0;
-    const eta = m.speed > 0 && total > totalBytesWritten ? (total - totalBytesWritten) / m.speed : null;
+    const eta =
+      m.speed > 0 && total > totalBytesWritten ? (total - totalBytesWritten) / m.speed : null;
 
     if (now - m.lastUi >= 250) {
       m.lastUi = now;
@@ -185,7 +198,10 @@ function makeProgressCallback(id) {
 
     if (totalBytesWritten > LIMITS.maxFileBytes && !intents.has(id)) {
       intents.set(id, 'toolarge');
-      handles.get(id)?.cancelAsync().catch(() => {});
+      handles
+        .get(id)
+        ?.cancelAsync()
+        .catch(() => {});
     }
   };
 }
@@ -193,14 +209,20 @@ function makeProgressCallback(id) {
 /** Descarga con reintentos. Devuelve la ruta local o null si el usuario pausó/canceló. */
 async function download(item) {
   await ensureTmpDir();
-  const path = item.tmpPath ?? `${TMP_DIR}${buildFileName(item.id, item.title, item.mime)}`;
+  const path = item.tmpPath ?? `${TMP_DIR}${item.id}.${item.ext ?? extensionFromMime(item.mime)}`;
   queue().update(item.id, { tmpPath: path });
 
-  let resumeData = item.mode === 'direct' ? item.resumeData ?? undefined : undefined;
+  let resumeData = item.mode === 'direct' ? (item.resumeData ?? undefined) : undefined;
 
   await withRetry(
     async () => {
-      const handle = FileSystem.createDownloadResumable(item.sourceUrl, path, {}, makeProgressCallback(item.id), resumeData);
+      const handle = FileSystem.createDownloadResumable(
+        item.sourceUrl,
+        path,
+        {},
+        makeProgressCallback(item.id),
+        resumeData,
+      );
       handles.set(item.id, handle);
       let result;
       try {
@@ -290,6 +312,8 @@ async function run(id) {
     queue().remove(id);
     Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
     logger.warn('download failed', err.code); // solo el código: nunca URLs ni títulos
+    if (__DEV__)
+      console.warn('[download] causa real:', err.code, error?.message, error?.cause?.message); // solo el código: nunca URLs ni títulos
   }
 }
 
