@@ -1,0 +1,57 @@
+import { z } from 'zod';
+
+import { AppError } from '../api/errors';
+
+/** Todo lo que llega de fuera (backend, WebView) se valida aquí: se trata como NO confiable. */
+
+const mime = z.string().regex(/^(video|audio|image)\/[\w.+-]+$/i);
+
+export const formatSchema = z.object({
+  id: z.string().min(1).max(64),
+  height: z.number().int().min(0).max(4320).nullish(),
+  sizeBytes: z.number().int().nonnegative().nullish(),
+  mime,
+  ext: z.string().max(8).nullish(),
+  hasAudio: z.boolean(),
+  url: z.string().min(1).max(4096),
+  mode: z.enum(['direct', 'proxy']).default('direct'),
+});
+
+export const resolveResultSchema = z.object({
+  id: z.string().min(1).max(128),
+  platform: z.enum(['youtube', 'facebook', 'tiktok', 'instagram']),
+  title: z.string().max(300),
+  thumbnail: z.string().max(2048).nullish(),
+  duration: z.number().nonnegative().nullish(),
+  formats: z.array(formatSchema).min(1).max(30),
+});
+
+export function parseResolveResult(data) {
+  const parsed = resolveResultSchema.safeParse(data);
+  if (!parsed.success) throw new AppError('INVALID_RESPONSE');
+  return parsed.data;
+}
+
+export const snifferMessageSchema = z.object({
+  v: z.literal(1),
+  type: z.enum(['media', 'location']),
+  url: z.string().max(4096).optional(),
+  pageUrl: z.string().max(4096).optional(),
+  mime: z.string().max(100).optional(),
+  width: z.number().optional(),
+  height: z.number().optional(),
+  duration: z.number().optional(),
+  title: z.string().max(300).optional(),
+  poster: z.string().max(2048).optional(),
+  unsupported: z.boolean().optional(),
+});
+
+/** Devuelve el mensaje validado o null si no es válido (nunca lanza). */
+export function parseSnifferMessage(raw) {
+  try {
+    const parsed = snifferMessageSchema.safeParse(typeof raw === 'string' ? JSON.parse(raw) : raw);
+    return parsed.success ? parsed.data : null;
+  } catch {
+    return null;
+  }
+}

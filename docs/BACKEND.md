@@ -119,5 +119,5 @@ Si tu teléfono no llega a tu PC, un túnel https como `cloudflared tunnel --url
 Hoy el historial vive en AsyncStorage (zustand persist). Si supera unos miles de registros, migrar a `expo-sqlite`
 con una tabla `history(id TEXT PRIMARY KEY, page_url TEXT, platform TEXT, title TEXT, thumbnail TEXT, duration REAL,
 quality TEXT, status TEXT, error TEXT, size_bytes INTEGER, created_at INTEGER, asset_id TEXT, file_path TEXT)`
-e implementar `addEntry/filterEntries` (en `src/features/history/services/historyPolicy.js`) como consultas SQL.
+e implementar `addEntry/filterEntries` (en `src/features/history/services/historyPolicy.ts`) como consultas SQL.
 El resto de la app no cambia: solo usa el store.

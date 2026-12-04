@@ -1,0 +1,62 @@
+export interface BackendConfig {
+  port: number;
+  host: string;
+  publicUrl: string;
+  appSecret: string;
+  ytdlpBin: string;
+  ffmpegBin: string;
+  resolveTimeoutMs: number;
+  streamTimeoutMs: number;
+  maxFileBytes: number;
+  maxConcurrentStreams: number;
+  maxConcurrentResolves: number;
+  ratePerMinute: number;
+  clientIpHeader: string;
+  tokenTtlSeconds: number;
+  infoCacheSeconds: number;
+  directHosts: string[];
+}
+
+export interface YtdlpFormat {
+  url?: string;
+  protocol?: string;
+  has_drm?: boolean;
+  ext?: string;
+  format_note?: string;
+  vcodec?: string;
+  acodec?: string;
+  height?: number;
+  width?: number;
+  tbr?: number;
+  vbr?: number;
+  abr?: number;
+  filesize?: number;
+  filesize_approx?: number;
+  http_headers?: Record<string, string>;
+}
+
+export interface YtdlpInfo {
+  id?: string;
+  title?: string;
+  duration?: number;
+  thumbnail?: string;
+  formats?: YtdlpFormat[];
+}
+
+export interface StreamSelection {
+  video: YtdlpFormat & { url: string };
+  audio: (YtdlpFormat & { url: string }) | null;
+  progressive: boolean;
+}
+
+export interface ResolveFormat {
+  id: string;
+  height: number;
+  sizeBytes: number | null;
+  mime: string;
+  ext: string;
+  hasAudio: boolean;
+  url: string;
+  mode: 'direct' | 'proxy';
+  quality: string;
+}

@@ -1,0 +1,159 @@
+import { useRouter } from 'expo-router';
+import { useState } from 'react';
+import { Alert, Switch, TextInput, View } from 'react-native';
+
+import { env } from '@/core/config/env';
+import { features } from '@/core/config/features';
+import { usePermissions } from '@/core/permissions';
+import { QUALITY_OPTIONS } from '@/core/resolvers';
+import { clearTmp } from '@/core/storage';
+import { Button, Card, Chip, Header, Screen, Text, showToast } from '@/shared/components';
+import { useTheme } from '@/shared/theme';
+import { formatBytes } from '@/shared/utils/format';
+
+import { useSettingsStore } from '../store/settings.store';
+
+const THEMES = [
+  { value: 'system', label: 'Sistema' },
+  { value: 'light', label: 'Claro' },
+  { value: 'dark', label: 'Oscuro' },
+] as const;
+
+const PERMISSION_LABEL = {
+  checking: 'Comprobando…',
+  granted: 'Concedido',
+  undetermined: 'Sin solicitar',
+  denied: 'Denegado',
+  blocked: 'Bloqueado (actívalo en Ajustes)',
+  unavailable: 'No disponible en Expo Go para Android',
+};
+
+function Row({ title, children }) {
+  return (
+    <Card className="gap-3">
+      <Text variant="heading">{title}</Text>
+      {children}
+    </Card>
+  );
+}
+
+export function SettingsScreen() {
+  const router = useRouter();
+  const { colors } = useTheme();
+  const s = useSettingsStore();
+  const permission = usePermissions();
+  const [album, setAlbum] = useState(s.albumName);
+
+  const clearCache = async () => {
+    const bytes = await clearTmp();
+    showToast(bytes > 0 ? `Caché limpiada (${formatBytes(bytes)})` : 'No había archivos temporales', 'success');
+  };
+
+  const requestGalleryPermission = async () => {
+    const next = await permission.request();
+    if (next === 'granted') {
+      showToast('Permiso de galería concedido', 'success');
+    } else if (next === 'unavailable') {
+      Alert.alert(
+        'Permiso no disponible en Expo Go',
+        'SaveClip se está ejecutando dentro de Expo Go. Android solo puede conceder permisos a la app anfitriona, no a la simulación de SaveClip. Para pedir el permiso propio de SaveClip, instala una development build creada con Expo EAS.',
+      );
+    } else {
+      Alert.alert('Permiso no concedido', 'Android no concedió el acceso a videos. Puedes volver a intentarlo o habilitarlo en Ajustes.', [
+        { text: 'Ahora no', style: 'cancel' },
+        { text: 'Abrir Ajustes', onPress: permission.openSettings },
+      ]);
+    }
+  };
+
+  return (
+    <Screen scroll>
+      <Header title="Ajustes" />
+
+      <View className="gap-3">
+        <Row title="Calidad por defecto">
+          <Text variant="caption" tone="muted">
+            Si el video no tiene esa calidad, se elige la más cercana disponible.
+          </Text>
+          <View className="flex-row flex-wrap gap-2">
+            {QUALITY_OPTIONS.map((o) => (
+              <Chip key={String(o.value)} label={o.label} selected={s.defaultQuality === o.value} onPress={() => s.setDefaultQuality(o.value)} />
+            ))}
+          </View>
+        </Row>
+
+        <Row title="Tema">
+          <View className="flex-row flex-wrap gap-2">
+            {THEMES.map((o) => (
+              <Chip key={o.value} label={o.label} selected={s.themeMode === o.value} onPress={() => s.setThemeMode(o.value)} />
+            ))}
+          </View>
+        </Row>
+
+        <Row title="Nombre del álbum">
+          <TextInput
+            value={album}
+            onChangeText={setAlbum}
+            onEndEditing={() => s.setAlbumName(album.trim() || 'SaveClip')}
+            maxLength={40}
+            accessibilityLabel="Nombre del álbum"
+            placeholderTextColor={colors.contentMuted}
+            className="min-h-[48px] rounded-xl border border-outline px-4 font-body text-base text-content dark:border-outline-dark dark:text-content-dark"
+          />
+        </Row>
+
+        <Row title="Navegador">
+          <View className="flex-row items-center justify-between gap-3">
+            <View className="flex-1">
+              <Text variant="label">Modo incógnito</Text>
+              <Text variant="caption" tone="muted">
+                No guarda cookies ni sesiones. Recomendado: SaveClip nunca necesita tu cuenta.
+              </Text>
+            </View>
+            <Switch value={s.incognito} onValueChange={s.setIncognito} trackColor={{ true: '#FF4757' }} />
+          </View>
+        </Row>
+
+        <Row title="Permiso de galería">
+          <Text style={permission.status === 'granted' ? { color: '#2ED573' } : undefined}>
+            {PERMISSION_LABEL[permission.status]}
+          </Text>
+          {permission.status === 'unavailable' ? (
+            <Text variant="caption" tone="muted">
+              Ejecuta SaveClip como una development build para conceder el permiso a la app, no a Expo Go.
+            </Text>
+          ) : null}
+          {permission.status !== 'granted' ? (
+            <Button
+              label={permission.status === 'blocked' ? 'Abrir ajustes' : 'Conceder permiso'}
+              variant="secondary"
+              onPress={permission.status === 'blocked' ? permission.openSettings : requestGalleryPermission}
+            />
+          ) : null}
+          <Button label="Administrar permiso en Ajustes" variant="outlined" onPress={permission.openSettings} />
+        </Row>
+
+        <Row title="Almacenamiento">
+          <Button label="Limpiar caché (descargas incompletas)" variant="outlined" onPress={clearCache} />
+        </Row>
+
+        <Row title="Aviso legal">
+          <Text variant="caption" tone="muted">
+            Usa esta app solo con contenido propio o con permiso del autor. Descargar contenido puede incumplir los términos de las plataformas y los derechos de autor. Tú eres responsable del uso que le des.
+          </Text>
+        </Row>
+
+        <Card className="flex-row items-center justify-between">
+          <Text variant="label">Versión</Text>
+          <Text tone="muted">
+            {env.appVersion} · {env.provider === 'mock' ? 'motor simulado' : 'motor real'}
+          </Text>
+        </Card>
+
+        {features.devTools ? (
+          <Button variant="outlined" icon="palette" label="Sistema de diseño (dev)" onPress={() => router.push('/dev/design-system')} />
+        ) : null}
+      </View>
+    </Screen>
+  );
+}
