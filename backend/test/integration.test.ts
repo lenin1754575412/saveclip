@@ -1,18 +1,33 @@
 import assert from 'node:assert/strict';
+import childProcess from 'node:child_process';
 import { chmodSync, existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { syncBuiltinESMExports } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import type { SpawnOptions } from 'node:child_process';
 
-import { loadConfig } from '../src/config.js';
-import { createApp } from '../src/server.js';
+import { loadConfig } from '../src/config.ts';
 
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url));
 const ytdlp = join(fixtures, 'fake-ytdlp.mjs');
 const ffmpeg = join(fixtures, 'fake-ffmpeg.mjs');
 chmodSync(ytdlp, 0o755);
 chmodSync(ffmpeg, 0o755);
+
+if (process.platform === 'win32') {
+  const originalSpawn = childProcess.spawn;
+  childProcess.spawn = ((command: string, args: readonly string[] = [], options?: SpawnOptions) => {
+    if (command.toLowerCase().endsWith('.mjs')) {
+      return originalSpawn(process.execPath, [command, ...args], options);
+    }
+    return originalSpawn(command, [...args], options);
+  }) as typeof childProcess.spawn;
+  syncBuiltinESMExports();
+}
+
+const { createApp } = await import('../src/server.ts');
 
 const logFile = join(mkdtempSync(join(tmpdir(), 'saveclip-')), 'ffmpeg.log');
 process.env.FAKE_FFMPEG_LOG = logFile;
