@@ -1,6 +1,6 @@
 import * as Haptics from 'expo-haptics';
 import { LinearGradient } from 'expo-linear-gradient';
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { ActivityIndicator, Animated, Pressable, Text as RNText, View } from 'react-native';
 
 import { Icon } from '@/shared/components';
@@ -13,7 +13,7 @@ import { brandGradient } from '@/shared/theme';
  *  - 'detecting' analizando (spinner)
  */
 export function DetectButton({ state, badge, onPress }) {
-  const pulse = useRef(new Animated.Value(1)).current;
+  const [pulse] = useState(() => new Animated.Value(1));
 
   useEffect(() => {
     if (state !== 'ready') {

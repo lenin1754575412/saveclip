@@ -6,7 +6,7 @@ import { withRetry } from '@/core/api/retry';
 import { ALLOWED_MIME_PREFIXES, LIMITS } from '@/core/config/limits';
 import { getMediaPermission } from '@/core/permissions';
 import { devHttpHosts } from '@/core/resolvers/ApiResolver';
-import { buildFileName, extensionFromMime } from '@/core/security/sanitizeFilename';
+import { extensionFromMime } from '@/core/security/sanitizeFilename';
 import { validateDownloadUrl } from '@/core/security/validateUrl';
 import {
   deleteQuiet,
@@ -20,6 +20,7 @@ import { logger } from '@/core/logger';
 import { useHistoryStore } from '@/features/history/store/history.store';
 
 import { useQueueStore } from '../store/queue.store';
+import type { QueueItem } from '../store/queue.store';
 import { nextToStart } from './queuePolicy';
 
 /**
@@ -44,6 +45,16 @@ const running = new Set();
 
 const isMimeAllowed = (mime) =>
   ALLOWED_MIME_PREFIXES.some((p) => String(mime).toLowerCase().startsWith(p));
+
+function errorMessage(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object' || !('message' in error)) return undefined;
+  return String(error.message);
+}
+
+function errorCauseMessage(error: unknown): string | undefined {
+  if (!error || typeof error !== 'object' || !('cause' in error)) return undefined;
+  return errorMessage(error.cause);
+}
 
 /* ------------------------------ API pública ------------------------------ */
 
@@ -97,7 +108,7 @@ async function pause(id) {
     const state = await handle?.pauseAsync();
     queue().update(id, { resumeData: state?.resumeData ?? handle?.savable?.().resumeData ?? null });
   } catch (error) {
-    logger.warn('pause failed', error?.message);
+    logger.warn('pause failed', errorMessage(error));
   }
 }
 
@@ -120,7 +131,7 @@ async function cancel(id) {
   try {
     await handles.get(id)?.cancelAsync();
   } catch (error) {
-    logger.warn('cancel failed', error?.message);
+    logger.warn('cancel failed', errorMessage(error));
   }
 }
 
@@ -131,7 +142,7 @@ function init() {
 
 /* ------------------------------- Internos -------------------------------- */
 
-const find = (id) => queue().items.find((i) => i.id === id);
+const find = (id: string): QueueItem | undefined => queue().items.find((i) => i.id === id);
 
 function pump() {
   const max = LIMITS.maxConcurrentDownloads;
@@ -243,11 +254,62 @@ async function download(item) {
   return intents.has(item.id) ? null : path;
 }
 
+async function completeDownload(item, path, size) {
+  queue().update(item.id, { status: 'saving', progress: 1, speed: 0, eta: null });
+  const saved = await saveToAlbum(path, item.albumName);
+  await deleteQuiet(path);
+
+  history().add({
+    id: item.id,
+    pageUrl: item.pageUrl,
+    platform: item.platform,
+    title: item.title,
+    thumbnail: item.thumbnail,
+    duration: item.duration,
+    quality: item.quality,
+    status: 'completed',
+    error: null,
+    sizeBytes: size,
+    createdAt: Date.now(),
+    assetId: saved.assetId,
+    filePath: saved.uri,
+  });
+  queue().remove(item.id);
+  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+}
+
+async function recordFailedDownload(id, item, error) {
+  const err = toAppError(error);
+  const latest = find(id);
+  await deleteQuiet(latest?.tmpPath);
+  history().add({
+    id,
+    pageUrl: item.pageUrl,
+    platform: item.platform,
+    title: item.title,
+    thumbnail: item.thumbnail,
+    duration: item.duration,
+    quality: item.quality,
+    status: 'failed',
+    error: err.code,
+    sizeBytes: item.sizeBytes,
+    createdAt: Date.now(),
+    assetId: null,
+    filePath: null,
+  });
+  queue().remove(id);
+  Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
+  logger.warn('download failed', err.code); // solo el código: nunca URLs ni títulos
+  if (__DEV__)
+    console.warn('[download] causa real:', err.code, errorMessage(error), errorCauseMessage(error)); // solo el código: nunca URLs ni títulos
+}
+
 async function run(id) {
   let item = find(id);
   if (!item) return;
   queue().update(id, { status: 'downloading', error: null });
   item = find(id);
+  if (!item) return;
 
   try {
     await preflight(item);
@@ -270,51 +332,9 @@ async function run(id) {
     if (size === 0) throw new AppError('NOT_AVAILABLE');
     if (size > LIMITS.maxFileBytes) throw new AppError('FILE_TOO_LARGE');
 
-    queue().update(id, { status: 'saving', progress: 1, speed: 0, eta: null });
-    const saved = await saveToAlbum(path, item.albumName);
-    await deleteQuiet(path);
-
-    history().add({
-      id: item.id,
-      pageUrl: item.pageUrl,
-      platform: item.platform,
-      title: item.title,
-      thumbnail: item.thumbnail,
-      duration: item.duration,
-      quality: item.quality,
-      status: 'completed',
-      error: null,
-      sizeBytes: size,
-      createdAt: Date.now(),
-      assetId: saved.assetId,
-      filePath: saved.uri,
-    });
-    queue().remove(id);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success).catch(() => {});
+    await completeDownload(item, path, size);
   } catch (error) {
-    const err = toAppError(error);
-    const latest = find(id);
-    await deleteQuiet(latest?.tmpPath);
-    history().add({
-      id,
-      pageUrl: item.pageUrl,
-      platform: item.platform,
-      title: item.title,
-      thumbnail: item.thumbnail,
-      duration: item.duration,
-      quality: item.quality,
-      status: 'failed',
-      error: err.code,
-      sizeBytes: item.sizeBytes,
-      createdAt: Date.now(),
-      assetId: null,
-      filePath: null,
-    });
-    queue().remove(id);
-    Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error).catch(() => {});
-    logger.warn('download failed', err.code); // solo el código: nunca URLs ni títulos
-    if (__DEV__)
-      console.warn('[download] causa real:', err.code, error?.message, error?.cause?.message); // solo el código: nunca URLs ni títulos
+    await recordFailedDownload(id, item, error);
   }
 }
 

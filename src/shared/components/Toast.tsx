@@ -1,16 +1,28 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useState } from 'react';
 import { Animated, Text as RNText, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
 import { Icon } from '@/shared/components/Icon';
 
-const useToastStore = create((set) => ({ toast: null, show: (toast) => set({ toast }), hide: () => set({ toast: null }) }));
+type ToastTone = 'info' | 'success' | 'error';
+type Toast = { id: number; message: string; tone: ToastTone };
+interface ToastStore {
+  toast: Toast | null;
+  show: (toast: Toast) => void;
+  hide: () => void;
+}
+
+const useToastStore = create<ToastStore>()((set) => ({
+  toast: null,
+  show: (toast) => set({ toast }),
+  hide: () => set({ toast: null }),
+}));
 
 let counter = 0;
 
 /** Muestra un aviso breve desde cualquier lugar: showToast('Listo', 'success'). */
-export function showToast(message, tone = 'info') {
+export function showToast(message: string, tone: ToastTone = 'info') {
   counter += 1;
   useToastStore.getState().show({ id: counter, message, tone });
 }
@@ -19,14 +31,14 @@ const TONES = {
   info: { icon: 'info', color: '#4DA3FF' },
   success: { icon: 'check-circle', color: '#2ED573' },
   error: { icon: 'error', color: '#FF6B6B' },
-};
+} as const;
 
 /** Se monta una sola vez en el layout raíz. */
 export function ToastHost() {
   const toast = useToastStore((s) => s.toast);
   const hide = useToastStore((s) => s.hide);
   const insets = useSafeAreaInsets();
-  const opacity = useRef(new Animated.Value(0)).current;
+  const [opacity] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
     if (!toast) return undefined;

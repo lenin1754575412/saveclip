@@ -4,7 +4,9 @@ import { ActivityIndicator, Modal, Pressable, ScrollView, View } from 'react-nat
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { userMessage } from '@/core/api/errors';
+import type { AppError } from '@/core/api/errors';
 import { qualityLabel, pickFormat, sortFormats } from '@/core/resolvers';
+import type { ResolverFormat, ResolverResult } from '@/core/resolvers/ResolverChain';
 import { useSettingsStore } from '@/features/settings/store/settings.store';
 import { EmptyState, GradientButton, Icon, Text } from '@/shared/components';
 import { formatBytes, formatDuration } from '@/shared/utils/format';
@@ -13,14 +15,28 @@ import { cn } from '@/shared/utils/cn';
 import { DownloadThumb } from './DownloadThumb';
 
 /** Hoja inferior: vista previa del video + selector de calidad (360p, 480p, 720p, 1080p, 4K...). */
-export function FormatSheet({ visible, status, info, error, onClose, onRetry, onDownload }) {
+type FormatSheetProps = {
+  visible: boolean;
+  status: 'idle' | 'loading' | 'ready' | 'error';
+  info: ResolverResult | null;
+  error: AppError | null;
+  onClose: () => void;
+  onRetry: () => void;
+  onDownload: (format: ResolverFormat) => void;
+};
+
+export function FormatSheet({ visible, status, info, error, onClose, onRetry, onDownload }: FormatSheetProps) {
   const insets = useSafeAreaInsets();
   const defaultQuality = useSettingsStore((s) => s.defaultQuality);
   const formats = useMemo(() => (info ? sortFormats(info.formats) : []), [info]);
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (formats.length) setSelectedId(pickFormat(formats, defaultQuality)?.id ?? null);
+    if (formats.length) {
+      // Recompute the preferred format when the available formats or preference changes.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSelectedId(pickFormat(formats, defaultQuality)?.id ?? null);
+    }
   }, [formats, defaultQuality]);
 
   const selected = formats.find((f) => f.id === selectedId) ?? null;
