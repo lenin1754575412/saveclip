@@ -1,19 +1,19 @@
-import { addEntry, filterEntries } from '../historyPolicy.js';
+import { addEntry, filterEntries } from '../historyPolicy';
 
 describe('addEntry', () => {
   it('pone lo más reciente primero y reemplaza duplicados por id', () => {
-    let entries = [];
+    let entries: { id: string; title?: string }[] = [];
     entries = addEntry(entries, { id: 'a', title: 'uno' }, 10);
     entries = addEntry(entries, { id: 'b', title: 'dos' }, 10);
     entries = addEntry(entries, { id: 'a', title: 'uno v2' }, 10);
     expect(entries.map((e) => e.id)).toEqual(['a', 'b']);
-    expect(entries[0].title).toBe('uno v2');
+    expect(entries[0]!.title).toBe('uno v2');
   });
   it('respeta el máximo de entradas descartando las más antiguas', () => {
-    let entries = [];
+    let entries: { id: string }[] = [];
     for (let i = 0; i < 25; i += 1) entries = addEntry(entries, { id: String(i) }, 20);
     expect(entries.length).toBe(20);
-    expect(entries[0].id).toBe('24');
+    expect(entries[0]!.id).toBe('24');
   });
 });
 

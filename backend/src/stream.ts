@@ -1,7 +1,9 @@
 import { spawn } from 'node:child_process';
+import type { ServerResponse } from 'node:http';
 
-import { ApiError } from './errors.js';
-import { isSafeMediaUrl } from './allowlist.js';
+import { ApiError } from './errors.ts';
+import { isSafeMediaUrl } from './allowlist.ts';
+import type { BackendConfig, StreamSelection } from './types.ts';
 
 const HEADER_ALLOW = new Set([
   'user-agent',
@@ -13,7 +15,7 @@ const HEADER_ALLOW = new Set([
 ]);
 
 /** Cabeceras que yt-dlp indicó para el CDN, filtradas y sin saltos de línea (evita inyección). */
-function headerBlock(headers = {}) {
+function headerBlock(headers: Record<string, string> = {}) {
   return Object.entries(headers)
     .filter(([k]) => HEADER_ALLOW.has(k.toLowerCase()))
     .map(([k, v]) => `${k}: ${String(v).replace(/[\r\n]+/g, ' ')}\r\n`)
@@ -25,7 +27,7 @@ function headerBlock(headers = {}) {
  * El video se copia sin recodificar. El audio se copia solo si ya es AAC; si es Opus u otro códec
  * (o desconocido) se recodifica a AAC, porque Opus dentro de MP4 no suena en la galería de Android.
  */
-export function buildFfmpegArgs({ video, audio }, { maxBytes }) {
+export function buildFfmpegArgs({ video, audio }: StreamSelection, { maxBytes }: { maxBytes: number }) {
   const args = [
     '-nostdin',
     '-hide_banner',
@@ -36,7 +38,8 @@ export function buildFfmpegArgs({ video, audio }, { maxBytes }) {
     '-protocol_whitelist',
     'https,tls,tcp',
   ];
-  for (const f of [video, audio].filter(Boolean)) {
+  const formats = audio ? [video, audio] : [video];
+  for (const f of formats) {
     const headers = headerBlock(f.http_headers);
     args.push('-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5');
     if (headers) args.push('-headers', headers);
@@ -70,8 +73,13 @@ export function buildFfmpegArgs({ video, audio }, { maxBytes }) {
  * Envía la respuesta en streaming. No se escribe nada en disco. Espera el primer fragmento antes de
  * responder 200, para poder devolver un error JSON si ffmpeg falla al arrancar.
  */
-export function streamMerged(res, selection, { config, sizeEstimate, onFinish }) {
-  for (const f of [selection.video, selection.audio].filter(Boolean)) {
+export function streamMerged(
+  res: ServerResponse,
+  selection: StreamSelection,
+  { config, sizeEstimate, onFinish }: { config: BackendConfig; sizeEstimate: number | null; onFinish: () => void },
+) {
+  const formats = selection.audio ? [selection.video, selection.audio] : [selection.video];
+  for (const f of formats) {
     if (!isSafeMediaUrl(f.url)) {
       onFinish();
       throw new ApiError('RESOLVER_DOWN');
@@ -92,7 +100,7 @@ export function streamMerged(res, selection, { config, sizeEstimate, onFinish })
   };
   const timer = setTimeout(() => ff.kill('SIGKILL'), config.streamTimeoutMs);
 
-  const fail = (error) => {
+  const fail = (error: ApiError) => {
     if (!started && !res.headersSent) {
       res.writeHead(error.status ?? 502, {
         'Content-Type': 'application/json',

@@ -1,8 +1,8 @@
-import axios from 'axios';
+import { create as createAxiosClient } from 'axios';
 
 import { env } from '../config/env';
 import { LIMITS } from '../config/limits';
-import { AppError } from './errors.js';
+import { AppError } from './errors';
 
 /** Traduce errores de axios a códigos tipificados (el backend responde { error: { code } }). */
 function mapAxiosError(error) {
@@ -21,7 +21,7 @@ function mapAxiosError(error) {
 }
 
 export function createHttpClient(baseURL = env.resolverUrl) {
-  const client = axios.create({
+  const client = createAxiosClient({
     baseURL,
     timeout: LIMITS.resolveTimeoutMs,
     headers: { 'X-Client': `saveclip/${env.appVersion}`, Accept: 'application/json' },

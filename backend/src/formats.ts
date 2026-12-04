@@ -1,6 +1,7 @@
-import { ApiError } from './errors.js';
-import { hostMatches, hostOf, isSafeMediaUrl, platformOf } from './allowlist.js';
-import { signToken } from './token.js';
+import { ApiError } from './errors.ts';
+import { hostMatches, hostOf, isSafeMediaUrl, platformOf } from './allowlist.ts';
+import { signToken } from './token.ts';
+import type { BackendConfig, ResolveFormat, StreamSelection, YtdlpFormat, YtdlpInfo } from './types.ts';
 
 /**
  * Convierte el JSON de yt-dlp (`-J`) en el contrato de la app: una entrada por calidad
@@ -13,28 +14,29 @@ import { signToken } from './token.js';
  *    YouTube (≥720p llega separado) y en TikTok (exige cabeceras). Cuesta ancho de banda del servidor.
  */
 const STANDARD = [144, 240, 360, 480, 720, 1080, 1440, 2160, 4320];
-const MIME = { mp4: 'video/mp4', webm: 'video/webm', '3gp': 'video/3gpp', mov: 'video/quicktime' };
+const MIME: Record<string, string> = { mp4: 'video/mp4', webm: 'video/webm', '3gp': 'video/3gpp', mov: 'video/quicktime' };
 
-export const snapHeight = (h) => STANDARD.find((s) => Math.abs(s - h) / s <= 0.1) ?? h;
+export const snapHeight = (h: number) => STANDARD.find((s) => Math.abs(s - h) / s <= 0.1) ?? h;
 
-const usable = (f) => f?.url && /^https?$/i.test(f.protocol ?? 'https') && !f.has_drm && f.ext !== 'mhtml' && f.format_note !== 'storyboard';
+const usable = (f: YtdlpFormat): f is YtdlpFormat & { url: string } =>
+  Boolean(f.url) && /^https?$/i.test(f.protocol ?? 'https') && !f.has_drm && f.ext !== 'mhtml' && f.format_note !== 'storyboard';
 
 // yt-dlp usa 'none' cuando el códec NO existe y null/undefined cuando no lo sabe (Facebook, Instagram...).
 // Un formato con códec desconocido y altura es un archivo progresivo: se asume que trae audio.
-const hasVideo = (f) => f.vcodec !== 'none' && f.height > 0;
-const hasAudio = (f) => f.acodec !== 'none';
-const isAudioOnly = (f) => f.vcodec === 'none' && Boolean(f.acodec) && f.acodec !== 'none';
+const hasVideo = (f: YtdlpFormat) => f.vcodec !== 'none' && (f.height ?? 0) > 0;
+const hasAudio = (f: YtdlpFormat) => f.acodec !== 'none';
+const isAudioOnly = (f: YtdlpFormat) => f.vcodec === 'none' && Boolean(f.acodec) && f.acodec !== 'none';
 
-const videoRank = (f) => (/^(avc1|h264)/i.test(f.vcodec) ? 0 : /^vp0?9/i.test(f.vcodec) ? 1 : /^av0?1/i.test(f.vcodec) ? 2 : 3);
+const videoRank = (f: YtdlpFormat) => (/^(avc1|h264)/i.test(f.vcodec ?? '') ? 0 : /^vp0?9/i.test(f.vcodec ?? '') ? 1 : /^av0?1/i.test(f.vcodec ?? '') ? 2 : 3);
 // Pista original primero (evita audios doblados), luego AAC (se copia sin recodificar).
-const audioRank = (f) => (/original|default/i.test(f.format_note ?? '') ? 0 : 2) + (/^mp4a/i.test(f.acodec) ? 0 : 1);
-const bitrate = (f) => f.tbr ?? f.vbr ?? f.abr ?? 0;
-const sizeOf = (f, duration) => f.filesize ?? f.filesize_approx ?? (f.tbr && duration ? Math.round(((f.tbr * 1000) / 8) * duration) : null);
+const audioRank = (f: YtdlpFormat) => (/original|default/i.test(f.format_note ?? '') ? 0 : 2) + (/^mp4a/i.test(f.acodec ?? '') ? 0 : 1);
+const bitrate = (f: YtdlpFormat) => f.tbr ?? f.vbr ?? f.abr ?? 0;
+const sizeOf = (f: YtdlpFormat, duration?: number) => f.filesize ?? f.filesize_approx ?? (f.tbr && duration ? Math.round(((f.tbr * 1000) / 8) * duration) : null);
 
 /** Mejor opción para una altura: archivo con audio, o video + mejor audio por separado. */
-export function selectStreams(info, height) {
+export function selectStreams(info: YtdlpInfo, height: number): StreamSelection | null {
   const formats = (info.formats ?? []).filter(usable);
-  const atHeight = formats.filter((f) => hasVideo(f) && snapHeight(f.height) === height);
+  const atHeight = formats.filter((f) => hasVideo(f) && snapHeight(f.height ?? 0) === height);
   if (atHeight.length === 0) return null;
 
   const byVideo = (a, b) => videoRank(a) - videoRank(b) || bitrate(b) - bitrate(a);
@@ -48,29 +50,30 @@ export function selectStreams(info, height) {
   return null;
 }
 
-export function availableHeights(info) {
-  const set = new Set((info.formats ?? []).filter(usable).filter(hasVideo).map((f) => snapHeight(f.height)));
+export function availableHeights(info: YtdlpInfo): number[] {
+  const set = new Set<number>((info.formats ?? []).filter(usable).filter(hasVideo).map((f) => snapHeight(f.height ?? 0)));
   return [...set].sort((a, b) => b - a);
 }
 
-const qualityName = (h) => (h >= 4320 ? '8K' : h >= 2160 ? '4K' : h >= 1440 ? '2K' : `${h}p`);
+const qualityName = (h: number) => (h >= 4320 ? '8K' : h >= 2160 ? '4K' : h >= 1440 ? '2K' : `${h}p`);
 
 /** Construye la respuesta de /resolve. */
-export function buildResolveResponse(info, { pageUrl, config, now = Date.now() }) {
+export function buildResolveResponse(info: YtdlpInfo, { pageUrl, config, now = Date.now() }: { pageUrl: string; config: BackendConfig; now?: number }) {
   const all = info.formats ?? [];
   if (all.length > 0 && all.every((f) => f.has_drm)) throw new ApiError('DRM_PROTECTED');
 
   const heights = availableHeights(info);
   if (heights.length === 0) throw new ApiError('NOT_AVAILABLE');
 
-  const formats = [];
+  const formats: Omit<ResolveFormat, 'quality'>[] = [];
   for (const height of heights) {
     const sel = selectStreams(info, height);
     if (!sel) continue;
     const host = hostOf(sel.video.url);
     const direct = sel.progressive && !sel.video.http_headers?.Cookie && hostMatches(host, config.directHosts) && isSafeMediaUrl(sel.video.url);
 
-    const size = [sel.video, sel.audio].filter(Boolean).reduce((sum, f) => sum + (sizeOf(f, info.duration) ?? 0), 0) || null;
+    const streams = sel.audio ? [sel.video, sel.audio] : [sel.video];
+    const size = streams.reduce((sum, f) => sum + (sizeOf(f, info.duration) ?? 0), 0) || null;
     if (direct) {
       const ext = sel.video.ext ?? 'mp4';
       formats.push({ id: `h${height}`, height, sizeBytes: size, mime: MIME[ext] ?? 'video/mp4', ext, hasAudio: true, url: sel.video.url, mode: 'direct' });

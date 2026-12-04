@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 
 import { useResolveFlow } from './useResolveFlow';
 import { useStartDownload } from './useStartDownload';
+import type { ResolverChain, ResolverContext } from '@/core/resolvers/ResolverChain';
 
 /**
  * Flujo completo: resolver enlace -> elegir calidad -> (permiso) -> encolar descarga.
@@ -13,10 +14,13 @@ export function useDownloadFlow() {
   const flow = useResolveFlow();
   const { start, gateProps } = useStartDownload();
   const [visible, setVisible] = useState(false);
-  const last = useRef({ ctx: null, chain: undefined });
+  const last = useRef<{ ctx: ResolverContext | null; chain: ResolverChain | undefined }>({
+    ctx: null,
+    chain: undefined,
+  });
 
   const begin = useCallback(
-    (ctx, chain) => {
+    (ctx: ResolverContext, chain?: ResolverChain) => {
       last.current = { ctx, chain };
       setVisible(true);
       flow.resolve(ctx, chain);

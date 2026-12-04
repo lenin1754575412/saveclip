@@ -1,14 +1,25 @@
+import type { ReactNode } from 'react';
 import { View } from 'react-native';
 
 import { Card } from '@/shared/components/Card';
 import { Header } from '@/shared/components/Header';
 import { Icon } from '@/shared/components/Icon';
+import type { IconName } from '@/shared/components/Icon';
 import { Screen } from '@/shared/components/Screen';
 import { Text } from '@/shared/components/Text';
 import { useTheme } from '@/shared/theme';
 import { t } from '@/shared/strings';
 
 /** Pantalla provisional de la Fase 1. Se sustituye por la UI real en las siguientes fases. */
+type ScreenPlaceholderProps = {
+  title: string;
+  description: string;
+  icon?: IconName;
+  showBack?: boolean;
+  edges?: ('top' | 'bottom' | 'left' | 'right')[];
+  children?: ReactNode;
+};
+
 export function ScreenPlaceholder({
   title,
   description,
@@ -16,7 +27,7 @@ export function ScreenPlaceholder({
   showBack = false,
   edges = ['top'],
   children,
-}) {
+}: ScreenPlaceholderProps) {
   const { colors } = useTheme();
 
   return (
