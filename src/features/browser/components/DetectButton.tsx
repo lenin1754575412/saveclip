@@ -39,7 +39,13 @@ export function DetectButton({ state, badge, onPress }) {
     <Animated.View style={{ transform: [{ scale: pulse }] }}>
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel={state === 'ready' ? 'Descargar video detectado' : state === 'detecting' ? 'Analizando video' : 'Sin video detectado'}
+        accessibilityLabel={
+          state === 'ready'
+            ? 'Descargar video detectado'
+            : state === 'detecting'
+              ? 'Analizando video'
+              : 'Sin video detectado'
+        }
         onPress={handlePress}
         disabled={state === 'detecting'}
         style={{ width: 60, height: 60, borderRadius: 30, overflow: 'hidden', elevation: 6 }}
@@ -49,8 +55,17 @@ export function DetectButton({ state, badge, onPress }) {
             <Icon name="file-download" size={26} color="#C8C8CF" />
           </View>
         ) : (
-          <LinearGradient colors={brandGradient} start={{ x: 0, y: 0 }} end={{ x: 1, y: 1 }} style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}>
-            {state === 'detecting' ? <ActivityIndicator color="#1A0508" /> : <Icon name="file-download" size={28} color="#1A0508" />}
+          <LinearGradient
+            colors={brandGradient}
+            start={{ x: 0, y: 0 }}
+            end={{ x: 1, y: 1 }}
+            style={{ flex: 1, alignItems: 'center', justifyContent: 'center' }}
+          >
+            {state === 'detecting' ? (
+              <ActivityIndicator color="#1A0508" />
+            ) : (
+              <Icon name="file-download" size={28} color="#1A0508" />
+            )}
           </LinearGradient>
         )}
       </Pressable>

@@ -37,7 +37,16 @@ let base;
 const servers = [];
 
 function start(overrides = {}) {
-  const config = { ...loadConfig({ APP_SECRET: 'test-secret-test-secret-test-secret-1234', YTDLP_BIN: ytdlp, FFMPEG_BIN: ffmpeg, RATE_PER_MINUTE: '1000', RESOLVE_TIMEOUT_MS: '1500' }), ...overrides };
+  const config = {
+    ...loadConfig({
+      APP_SECRET: 'test-secret-test-secret-test-secret-1234',
+      YTDLP_BIN: ytdlp,
+      FFMPEG_BIN: ffmpeg,
+      RATE_PER_MINUTE: '1000',
+      RESOLVE_TIMEOUT_MS: '1500',
+    }),
+    ...overrides,
+  };
   server = createApp(config);
   servers.push(server);
   return new Promise((resolve) =>
@@ -49,10 +58,20 @@ function start(overrides = {}) {
   );
 }
 
-const post = (body, headers = { 'content-type': 'application/json' }) => fetch(`${base}/resolve`, { method: 'POST', headers, body: typeof body === 'string' ? body : JSON.stringify(body) });
+const post = (body, headers = { 'content-type': 'application/json' }) =>
+  fetch(`${base}/resolve`, {
+    method: 'POST',
+    headers,
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
 
 before(() => start());
-after(() => servers.forEach((s) => { s.closeAllConnections(); s.close(); }));
+after(() =>
+  servers.forEach((s) => {
+    s.closeAllConnections();
+    s.close();
+  }),
+);
 
 test('GET /health', async () => {
   const res = await fetch(`${base}/health`);
@@ -66,8 +85,13 @@ test('POST /resolve (YouTube): devuelve 360p a 4K, sin storyboards ni HLS', asyn
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.equal(data.platform, 'youtube');
-  assert.deepEqual(data.formats.map((f) => f.quality), ['4K', '2K', '1080p', '720p', '480p', '360p']);
-  assert.ok(data.formats.every((f) => f.mode === 'proxy' && f.url.startsWith(`${base}/download?t=`)));
+  assert.deepEqual(
+    data.formats.map((f) => f.quality),
+    ['4K', '2K', '1080p', '720p', '480p', '360p'],
+  );
+  assert.ok(
+    data.formats.every((f) => f.mode === 'proxy' && f.url.startsWith(`${base}/download?t=`)),
+  );
   assert.ok(data.formats.every((f) => f.hasAudio === true));
   assert.equal(data.formats.find((f) => f.height === 1080).mime, 'video/mp4');
 });
@@ -115,7 +139,10 @@ test('GET /download: une video+audio por ffmpeg y entrega MP4 en streaming', asy
   const bytes = Buffer.from(await res.arrayBuffer());
   assert.equal(bytes.length, 4096);
 
-  const calls = readFileSync(logFile, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  const calls = readFileSync(logFile, 'utf8')
+    .trim()
+    .split('\n')
+    .map((l) => JSON.parse(l));
   const args = calls[calls.length - 1];
   assert.ok(args.includes('-protocol_whitelist'));
   const inputs = args.filter((_, i) => args[i - 1] === '-i');

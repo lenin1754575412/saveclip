@@ -44,7 +44,9 @@ export function ToastHost() {
     if (!toast) return undefined;
     Animated.timing(opacity, { toValue: 1, duration: 180, useNativeDriver: true }).start();
     const timer = setTimeout(() => {
-      Animated.timing(opacity, { toValue: 0, duration: 220, useNativeDriver: true }).start(() => hide());
+      Animated.timing(opacity, { toValue: 0, duration: 220, useNativeDriver: true }).start(() =>
+        hide(),
+      );
     }, 3200);
     return () => clearTimeout(timer);
   }, [toast, opacity, hide]);
@@ -60,7 +62,9 @@ export function ToastHost() {
     >
       <View className="flex-row items-center gap-3 rounded-2xl border border-outline bg-surface px-4 py-3 dark:border-outline-dark dark:bg-surface-dark">
         <Icon name={tone.icon} size={20} color={tone.color} />
-        <RNText className="flex-1 font-body text-sm text-content dark:text-content-dark">{toast.message}</RNText>
+        <RNText className="flex-1 font-body text-sm text-content dark:text-content-dark">
+          {toast.message}
+        </RNText>
       </View>
     </Animated.View>
   );

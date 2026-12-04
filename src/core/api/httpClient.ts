@@ -7,7 +7,8 @@ import { AppError } from './errors';
 /** Traduce errores de axios a códigos tipificados (el backend responde { error: { code } }). */
 function mapAxiosError(error) {
   if (error instanceof AppError) return error;
-  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT') return new AppError('TIMEOUT', undefined, { cause: error });
+  if (error.code === 'ECONNABORTED' || error.code === 'ETIMEDOUT')
+    return new AppError('TIMEOUT', undefined, { cause: error });
   if (!error.response) return new AppError('NO_NETWORK', undefined, { cause: error });
 
   const { status, data } = error.response;
@@ -28,6 +29,9 @@ export function createHttpClient(baseURL = env.resolverUrl) {
     // El cliente nunca debe seguir redirecciones a otros dominios sin que lo sepamos.
     maxRedirects: 0,
   });
-  client.interceptors.response.use((response) => response, (error) => Promise.reject(mapAxiosError(error)));
+  client.interceptors.response.use(
+    (response) => response,
+    (error) => Promise.reject(mapAxiosError(error)),
+  );
   return client;
 }

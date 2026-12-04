@@ -48,7 +48,15 @@ export function useDownloadFlow() {
   return {
     begin,
     modalProps: {
-      sheet: { visible, status: flow.status, info: flow.info, error: flow.error, onClose: close, onRetry: retry, onDownload: download },
+      sheet: {
+        visible,
+        status: flow.status,
+        info: flow.info,
+        error: flow.error,
+        onClose: close,
+        onRetry: retry,
+        onDownload: download,
+      },
       gate: gateProps,
     },
   };

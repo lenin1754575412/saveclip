@@ -27,7 +27,10 @@ function headerBlock(headers: Record<string, string> = {}) {
  * El video se copia sin recodificar. El audio se copia solo si ya es AAC; si es Opus u otro códec
  * (o desconocido) se recodifica a AAC, porque Opus dentro de MP4 no suena en la galería de Android.
  */
-export function buildFfmpegArgs({ video, audio }: StreamSelection, { maxBytes }: { maxBytes: number }) {
+export function buildFfmpegArgs(
+  { video, audio }: StreamSelection,
+  { maxBytes }: { maxBytes: number },
+) {
   const args = [
     '-nostdin',
     '-hide_banner',
@@ -76,7 +79,11 @@ export function buildFfmpegArgs({ video, audio }: StreamSelection, { maxBytes }:
 export function streamMerged(
   res: ServerResponse,
   selection: StreamSelection,
-  { config, sizeEstimate, onFinish }: { config: BackendConfig; sizeEstimate: number | null; onFinish: () => void },
+  {
+    config,
+    sizeEstimate,
+    onFinish,
+  }: { config: BackendConfig; sizeEstimate: number | null; onFinish: () => void },
 ) {
   const formats = selection.audio ? [selection.video, selection.audio] : [selection.video];
   for (const f of formats) {

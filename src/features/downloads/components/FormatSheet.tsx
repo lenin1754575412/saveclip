@@ -25,7 +25,15 @@ type FormatSheetProps = {
   onDownload: (format: ResolverFormat) => void;
 };
 
-export function FormatSheet({ visible, status, info, error, onClose, onRetry, onDownload }: FormatSheetProps) {
+export function FormatSheet({
+  visible,
+  status,
+  info,
+  error,
+  onClose,
+  onRetry,
+  onDownload,
+}: FormatSheetProps) {
   const insets = useSafeAreaInsets();
   const defaultQuality = useSettingsStore((s) => s.defaultQuality);
   const formats = useMemo(() => (info ? sortFormats(info.formats) : []), [info]);
@@ -42,7 +50,13 @@ export function FormatSheet({ visible, status, info, error, onClose, onRetry, on
   const selected = formats.find((f) => f.id === selectedId) ?? null;
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose} statusBarTranslucent>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      onRequestClose={onClose}
+      statusBarTranslucent
+    >
       <Pressable accessibilityLabel="Cerrar" className="flex-1 bg-black/60" onPress={onClose} />
       <View
         style={{ paddingBottom: Math.max(insets.bottom, 16) }}
@@ -72,7 +86,11 @@ export function FormatSheet({ visible, status, info, error, onClose, onRetry, on
           <View className="gap-4">
             <View className="flex-row gap-3">
               {info.thumbnail ? (
-                <Image source={{ uri: info.thumbnail }} style={{ width: 96, height: 96, borderRadius: 14 }} contentFit="cover" />
+                <Image
+                  source={{ uri: info.thumbnail }}
+                  style={{ width: 96, height: 96, borderRadius: 14 }}
+                  contentFit="cover"
+                />
               ) : (
                 <DownloadThumb colors={['#FF7A45', '#7B2FF7']} size={96} radius={14} />
               )}
@@ -81,12 +99,14 @@ export function FormatSheet({ visible, status, info, error, onClose, onRetry, on
                   {info.title}
                 </Text>
                 <Text variant="caption" tone="muted">
-                  {[formatDuration(info.duration), `${formats.length} calidades`].filter(Boolean).join(' • ')}
+                  {[formatDuration(info.duration), `${formats.length} calidades`]
+                    .filter(Boolean)
+                    .join(' • ')}
                 </Text>
               </View>
             </View>
 
-            <Text variant="label" tone="muted" className="uppercase tracking-widest text-[11px]">
+            <Text variant="label" tone="muted" className="text-[11px] uppercase tracking-widest">
               Calidad
             </Text>
             <ScrollView style={{ maxHeight: 220 }} showsVerticalScrollIndicator={false}>
@@ -107,7 +127,13 @@ export function FormatSheet({ visible, status, info, error, onClose, onRetry, on
                           : 'border-outline bg-background dark:border-outline-dark dark:bg-background-dark',
                       )}
                     >
-                      <Text variant="label" className={cn('text-base', active && 'text-primary-500 dark:text-primary-500')}>
+                      <Text
+                        variant="label"
+                        className={cn(
+                          'text-base',
+                          active && 'text-primary-500 dark:text-primary-500',
+                        )}
+                      >
                         {format.quality ?? qualityLabel(format.height)}
                       </Text>
                       <Text variant="caption" tone="muted" className="text-[11px]">
@@ -129,7 +155,11 @@ export function FormatSheet({ visible, status, info, error, onClose, onRetry, on
             ) : null}
 
             <GradientButton
-              label={selected ? `Descargar ${selected.quality ?? qualityLabel(selected.height)}` : 'Descargar'}
+              label={
+                selected
+                  ? `Descargar ${selected.quality ?? qualityLabel(selected.height)}`
+                  : 'Descargar'
+              }
               icon="file-download"
               disabled={!selected}
               onPress={() => selected && onDownload(selected)}

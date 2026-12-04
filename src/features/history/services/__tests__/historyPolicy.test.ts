@@ -28,7 +28,9 @@ describe('filterEntries', () => {
   });
   it('filtra por plataforma y combina con el texto', () => {
     expect(filterEntries(entries, { platform: 'youtube' }).map((e) => e.id)).toEqual(['2', '3']);
-    expect(filterEntries(entries, { platform: 'youtube', query: 'ramen' }).map((e) => e.id)).toEqual(['3']);
+    expect(
+      filterEntries(entries, { platform: 'youtube', query: 'ramen' }).map((e) => e.id),
+    ).toEqual(['3']);
   });
   it('sin filtros devuelve todo', () => {
     expect(filterEntries(entries).length).toBe(3);
