@@ -1,5 +1,11 @@
+import { AppError } from '@/core/api/errors';
+
+import { downloadEngine } from '../downloadEngine';
+
 const mockHistoryAdd = jest.fn();
-const mockNextToStart = jest.fn((items: Record<string, unknown>[]) => []);
+const mockNextToStart = jest.fn(
+  (items: Record<string, unknown>[]): Record<string, unknown>[] => [],
+);
 const mockGetMediaPermission = jest.fn();
 const mockEnsureTmpDir = jest.fn();
 const mockFileSize = jest.fn();
@@ -37,34 +43,30 @@ jest.mock('@/core/resolvers/ApiResolver', () => ({
 }));
 
 jest.mock('@/core/storage', () => ({
-  deleteQuiet: (...args) => mockDeleteQuiet(...args),
-  ensureTmpDir: (...args) => mockEnsureTmpDir(...args),
-  fileSize: (...args) => mockFileSize(...args),
-  freeSpace: (...args) => mockFreeSpace(...args),
-  saveToAlbum: (...args) => mockSaveToAlbum(...args),
+  deleteQuiet: (path: string) => mockDeleteQuiet(path),
+  ensureTmpDir: () => mockEnsureTmpDir(),
+  fileSize: (path: string) => mockFileSize(path),
+  freeSpace: () => mockFreeSpace(),
+  saveToAlbum: (path: string, albumName: string) => mockSaveToAlbum(path, albumName),
   TMP_DIR: 'file:///tmp/',
 }));
 
 jest.mock('@/core/permissions', () => ({
-  getMediaPermission: (...args) => mockGetMediaPermission(...args),
+  getMediaPermission: () => mockGetMediaPermission(),
 }));
 
 jest.mock('expo-file-system/legacy', () => ({
-  createDownloadResumable: (...args) => mockCreateDownloadResumable(...args),
+  createDownloadResumable: () => mockCreateDownloadResumable(),
 }));
 
 jest.mock('expo-haptics', () => ({
   NotificationFeedbackType: { Success: 'success', Error: 'error' },
-  notificationAsync: (...args) => mockNotificationAsync(...args),
+  notificationAsync: (type: string) => mockNotificationAsync(type),
 }));
 
 jest.mock('../queuePolicy', () => ({
-  nextToStart: (...args) => mockNextToStart(...args),
+  nextToStart: (items: Record<string, unknown>[]) => mockNextToStart(items),
 }));
-
-import { AppError } from '@/core/api/errors';
-
-import { downloadEngine } from '../downloadEngine';
 
 const request = {
   pageUrl: 'https://www.youtube.com/watch?v=abc123',
