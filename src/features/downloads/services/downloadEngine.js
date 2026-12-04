@@ -160,10 +160,11 @@ async function preflight(item) {
 
 function checkResponse(result) {
   const status = result?.status ?? 0;
+  const mime = result?.mimeType ?? '';
+  if (__DEV__) console.warn('[download] respuesta HTTP:', status, mime);
   if (status === 429) throw new AppError('RATE_LIMITED');
   if (status >= 500) throw new AppError('RESOLVER_DOWN');
   if (status >= 400) throw new AppError('NOT_AVAILABLE'); // 403/404: enlace vencido o retirado
-  const mime = result?.mimeType ?? '';
   // Un enlace vencido suele devolver una página HTML en vez del video.
   if (mime && !isMimeAllowed(mime) && !/octet-stream/i.test(mime))
     throw new AppError('NOT_AVAILABLE');

@@ -2,11 +2,12 @@ import { AppError } from '../api/errors.js';
 import { qualityLabel } from './qualityUtils.js';
 
 /**
- * Archivo de prueba REAL y pequeño: así el motor de descargas (progreso, cola, guardado en
- * galería) se prueba de punta a punta sin backend. Si deja de existir, cambia esta URL.
+ * Archivo de prueba REAL y pequeño (15 s, con audio): así el motor de descargas (progreso, cola,
+ * guardado en galería) se prueba de punta a punta sin backend. NO es el video que ves en el
+ * navegador: el modo simulado siempre descarga este mismo archivo. Si deja de existir, cambia esta URL.
  */
 export const SAMPLE_VIDEO_URL =
-  'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4';
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4';
 
 const HEIGHTS = [2160, 1080, 720, 480, 360];
 const MB = 1024 * 1024;
