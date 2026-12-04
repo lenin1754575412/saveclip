@@ -3,7 +3,14 @@ import { spawn } from 'node:child_process';
 import { ApiError } from './errors.js';
 import { isSafeMediaUrl } from './allowlist.js';
 
-const HEADER_ALLOW = new Set(['user-agent', 'referer', 'accept', 'accept-language', 'origin', 'cookie']);
+const HEADER_ALLOW = new Set([
+  'user-agent',
+  'referer',
+  'accept',
+  'accept-language',
+  'origin',
+  'cookie',
+]);
 
 /** Cabeceras que yt-dlp indicó para el CDN, filtradas y sin saltos de línea (evita inyección). */
 function headerBlock(headers = {}) {
@@ -13,9 +20,22 @@ function headerBlock(headers = {}) {
     .join('');
 }
 
-/** Argumentos de ffmpeg: une video (+ audio) sin recodificar y lo emite como MP4 fragmentado por stdout. */
+/**
+ * Argumentos de ffmpeg: une video (+ audio) y lo emite como MP4 fragmentado por stdout.
+ * El video se copia sin recodificar. El audio se copia solo si ya es AAC; si es Opus u otro códec
+ * (o desconocido) se recodifica a AAC, porque Opus dentro de MP4 no suena en la galería de Android.
+ */
 export function buildFfmpegArgs({ video, audio }, { maxBytes }) {
-  const args = ['-nostdin', '-hide_banner', '-loglevel', 'error', '-threads', '1', '-protocol_whitelist', 'https,tls,tcp'];
+  const args = [
+    '-nostdin',
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-threads',
+    '1',
+    '-protocol_whitelist',
+    'https,tls,tcp',
+  ];
   for (const f of [video, audio].filter(Boolean)) {
     const headers = headerBlock(f.http_headers);
     args.push('-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5');
@@ -24,7 +44,25 @@ export function buildFfmpegArgs({ video, audio }, { maxBytes }) {
   }
   if (audio) args.push('-map', '0:v:0', '-map', '1:a:0');
   else args.push('-map', '0:v:0', '-map', '0:a?');
-  args.push('-c', 'copy', '-strict', '-2', '-fs', String(maxBytes), '-movflags', 'frag_keyframe+empty_moov+default_base_moof', '-f', 'mp4', 'pipe:1');
+
+  const audioCodec = (audio ?? video).acodec ?? '';
+  const audioArgs = /^(mp4a|aac)/i.test(audioCodec)
+    ? ['-c:a', 'copy']
+    : ['-c:a', 'aac', '-b:a', '192k'];
+  args.push(
+    '-c:v',
+    'copy',
+    ...audioArgs,
+    '-strict',
+    '-2',
+    '-fs',
+    String(maxBytes),
+    '-movflags',
+    'frag_keyframe+empty_moov+default_base_moof',
+    '-f',
+    'mp4',
+    'pipe:1',
+  );
   return args;
 }
 
@@ -39,7 +77,11 @@ export function streamMerged(res, selection, { config, sizeEstimate, onFinish })
       throw new ApiError('RESOLVER_DOWN');
     }
   }
-  const ff = spawn(config.ffmpegBin, buildFfmpegArgs(selection, { maxBytes: config.maxFileBytes }), { stdio: ['ignore', 'pipe', 'pipe'], shell: false });
+  const ff = spawn(
+    config.ffmpegBin,
+    buildFfmpegArgs(selection, { maxBytes: config.maxFileBytes }),
+    { stdio: ['ignore', 'pipe', 'pipe'], shell: false },
+  );
   let started = false;
   let finished = false;
   const done = () => {
@@ -52,8 +94,13 @@ export function streamMerged(res, selection, { config, sizeEstimate, onFinish })
 
   const fail = (error) => {
     if (!started && !res.headersSent) {
-      res.writeHead(error.status ?? 502, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
-      res.end(JSON.stringify({ error: { code: error.code ?? 'RESOLVER_DOWN', message: error.message } }));
+      res.writeHead(error.status ?? 502, {
+        'Content-Type': 'application/json',
+        'Cache-Control': 'no-store',
+      });
+      res.end(
+        JSON.stringify({ error: { code: error.code ?? 'RESOLVER_DOWN', message: error.message } }),
+      );
     } else {
       res.destroy();
     }

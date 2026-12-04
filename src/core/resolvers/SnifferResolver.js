@@ -6,17 +6,27 @@ import { heightFromDimensions, qualityLabel } from './qualityUtils.js';
 const STREAM_RE = /\.(m3u8|mpd)(\?|#|$)/i;
 
 /**
+ * Fragmentos sueltos, no el video completo: en YouTube son pistas DASH de solo video (sin audio) y
+ * suelen ser anuncios o videos precargados; en Facebook/Instagram, rangos de bytes de un segmento.
+ */
+const PARTIAL_RE = /googlevideo\.com|videoplayback|[?&](bytestart|byteend|range|mime_type)=/i;
+
+/**
  * Resolver "gratis, sin servidor": usa los archivos de video que el script inyectado detectó
  * en la página (candidatos). Solo sirve cuando la página expone un .mp4/.webm directo
- * (típico en Facebook e Instagram, a veces en TikTok). No sirve para YouTube.
+ * (típico en Facebook e Instagram, a veces en TikTok). NUNCA se usa en YouTube: allí solo
+ * detecta pistas de video sin audio, a menudo de otro video, y descargaría algo distinto a lo que ves.
  * Ignora transmisiones segmentadas (HLS/DASH), que suelen estar cifradas o fragmentadas.
  */
 export const snifferResolver = {
   name: 'sniffer',
-  canHandle: (ctx) => Array.isArray(ctx?.sniffed) && ctx.sniffed.length > 0,
+  canHandle: (ctx) =>
+    ctx?.platform !== 'youtube' && Array.isArray(ctx?.sniffed) && ctx.sniffed.length > 0,
 
   async resolve(ctx) {
-    const usable = ctx.sniffed.filter((c) => !c.unsupported && !STREAM_RE.test(c.url));
+    const usable = ctx.sniffed.filter(
+      (c) => !c.unsupported && !STREAM_RE.test(c.url) && !PARTIAL_RE.test(c.url),
+    );
     if (usable.length === 0) throw new AppError('UNSUPPORTED_STREAM');
 
     const formats = [];
@@ -35,7 +45,7 @@ export const snifferResolver = {
         sizeBytes: null,
         mime,
         ext: extensionFromMime(mime),
-        hasAudio: true, // no se puede saber desde la página; el archivo suele incluirlo
+        hasAudio: false, // no se puede saber desde la página: la hoja avisa "podría guardarse sin audio"
         url: candidate.url,
         mode: 'direct',
       });

@@ -31,7 +31,12 @@ export function runCapture(bin, args, { timeoutMs, maxStdout = 20 * 1024 * 1024 
     child.on('close', (code, signal) => {
       clearTimeout(timer);
       if (signal === 'SIGKILL') return reject(new ApiError(tooBig ? 'RESOLVER_DOWN' : 'TIMEOUT'));
-      if (code !== 0) return reject(mapYtdlpError(err));
+      if (code !== 0) {
+        // Solo en desarrollo: muestra la causa real de yt-dlp (en producción los logs no llevan enlaces).
+        if (process.env.NODE_ENV !== 'production')
+          console.error('[yt-dlp]', err.trim().split('\n').slice(-3).join(' | ').slice(0, 400));
+        return reject(mapYtdlpError(err));
+      }
       resolve(out);
     });
   });
@@ -44,12 +49,23 @@ export function createInfoProvider(config) {
   let active = 0;
 
   async function fetchInfo(url) {
-    if (active >= config.maxConcurrentResolves) throw new ApiError('RATE_LIMITED', 'El servidor está ocupado. Inténtalo en unos segundos.');
+    if (active >= config.maxConcurrentResolves)
+      throw new ApiError('RATE_LIMITED', 'El servidor está ocupado. Inténtalo en unos segundos.');
     active += 1;
     try {
       const out = await runCapture(
         config.ytdlpBin,
-        ['-J', '--no-playlist', '--no-warnings', '--no-config', '--no-cache-dir', '--socket-timeout', '15', '--', url],
+        [
+          '-J',
+          '--no-playlist',
+          '--no-warnings',
+          '--no-config',
+          '--no-cache-dir',
+          '--socket-timeout',
+          '15',
+          '--',
+          url,
+        ],
         { timeoutMs: config.resolveTimeoutMs },
       );
       try {

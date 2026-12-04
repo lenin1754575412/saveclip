@@ -18,9 +18,16 @@ const MIME = { mp4: 'video/mp4', webm: 'video/webm', '3gp': 'video/3gpp', mov: '
 export const snapHeight = (h) => STANDARD.find((s) => Math.abs(s - h) / s <= 0.1) ?? h;
 
 const usable = (f) => f?.url && /^https?$/i.test(f.protocol ?? 'https') && !f.has_drm && f.ext !== 'mhtml' && f.format_note !== 'storyboard';
-const hasVideo = (f) => f.vcodec && f.vcodec !== 'none' && f.height > 0;
-const hasAudio = (f) => f.acodec && f.acodec !== 'none';
+
+// yt-dlp usa 'none' cuando el códec NO existe y null/undefined cuando no lo sabe (Facebook, Instagram...).
+// Un formato con códec desconocido y altura es un archivo progresivo: se asume que trae audio.
+const hasVideo = (f) => f.vcodec !== 'none' && f.height > 0;
+const hasAudio = (f) => f.acodec !== 'none';
+const isAudioOnly = (f) => f.vcodec === 'none' && Boolean(f.acodec) && f.acodec !== 'none';
+
 const videoRank = (f) => (/^(avc1|h264)/i.test(f.vcodec) ? 0 : /^vp0?9/i.test(f.vcodec) ? 1 : /^av0?1/i.test(f.vcodec) ? 2 : 3);
+// Pista original primero (evita audios doblados), luego AAC (se copia sin recodificar).
+const audioRank = (f) => (/original|default/i.test(f.format_note ?? '') ? 0 : 2) + (/^mp4a/i.test(f.acodec) ? 0 : 1);
 const bitrate = (f) => f.tbr ?? f.vbr ?? f.abr ?? 0;
 const sizeOf = (f, duration) => f.filesize ?? f.filesize_approx ?? (f.tbr && duration ? Math.round(((f.tbr * 1000) / 8) * duration) : null);
 
@@ -30,9 +37,10 @@ export function selectStreams(info, height) {
   const atHeight = formats.filter((f) => hasVideo(f) && snapHeight(f.height) === height);
   if (atHeight.length === 0) return null;
 
-  const progressive = atHeight.filter(hasAudio).sort((a, b) => bitrate(b) - bitrate(a));
-  const videoOnly = atHeight.filter((f) => !hasAudio(f)).sort((a, b) => videoRank(a) - videoRank(b) || bitrate(b) - bitrate(a));
-  const audios = formats.filter((f) => hasAudio(f) && !hasVideo(f)).sort((a, b) => (/^mp4a/i.test(b.acodec) ? 1 : 0) - (/^mp4a/i.test(a.acodec) ? 1 : 0) || bitrate(b) - bitrate(a));
+  const byVideo = (a, b) => videoRank(a) - videoRank(b) || bitrate(b) - bitrate(a);
+  const progressive = atHeight.filter(hasAudio).sort(byVideo);
+  const videoOnly = atHeight.filter((f) => !hasAudio(f)).sort(byVideo);
+  const audios = formats.filter(isAudioOnly).sort((a, b) => audioRank(a) - audioRank(b) || bitrate(b) - bitrate(a));
 
   if (videoOnly[0] && audios[0]) return { video: videoOnly[0], audio: audios[0], progressive: false };
   if (progressive[0]) return { video: progressive[0], audio: null, progressive: true };

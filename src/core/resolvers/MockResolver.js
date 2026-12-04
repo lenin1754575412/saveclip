@@ -2,10 +2,12 @@ import { AppError } from '../api/errors.js';
 import { qualityLabel } from './qualityUtils.js';
 
 /**
- * Archivo de prueba REAL y pequeño: así el motor de descargas (progreso, cola, guardado en
- * galería) se prueba de punta a punta sin backend. Si deja de existir, cambia esta URL.
+ * Archivo de prueba REAL y pequeño (15 s, con audio): así el motor de descargas (progreso, cola,
+ * guardado en galería) se prueba de punta a punta sin backend. NO es el video que ves en el
+ * navegador: el modo simulado siempre descarga este mismo archivo. Si deja de existir, cambia esta URL.
  */
-export const SAMPLE_VIDEO_URL = 'https://www.w3schools.com/html/mov_bbb.mp4';
+export const SAMPLE_VIDEO_URL =
+  'https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/ForBiggerBlazes.mp4';
 
 const HEIGHTS = [2160, 1080, 720, 480, 360];
 const MB = 1024 * 1024;
@@ -22,7 +24,11 @@ const TITLES = {
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Resolver simulado: latencia, formatos 360p a 4K y errores aleatorios configurables. */
-export function createMockResolver({ latencyMs = 900, failureRate = 0.1, random = Math.random } = {}) {
+export function createMockResolver({
+  latencyMs = 900,
+  failureRate = 0.1,
+  random = Math.random,
+} = {}) {
   return {
     name: 'mock',
     canHandle: () => true,
