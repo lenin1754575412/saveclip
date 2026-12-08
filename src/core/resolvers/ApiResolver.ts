@@ -1,8 +1,6 @@
 import { env } from '../config/env';
-import { LIMITS } from '../config/limits';
 import { AppError } from '../api/errors';
 import { createHttpClient } from '../api/httpClient';
-import { withRetry } from '../api/retry';
 import { parseResolveResult } from '../security/schemas';
 import { parseUrl, validateDownloadUrl } from '../security/validateUrl';
 
@@ -34,10 +32,8 @@ export function createApiResolver({ baseURL = env.resolverUrl, client }: ApiReso
     canHandle: (ctx) => Boolean(baseURL) && Boolean(ctx?.url),
 
     async resolve(ctx) {
-      const { data } = await withRetry(() => http.post('/resolve', { url: ctx.url }), {
-        retries: 2,
-        baseMs: LIMITS.retryBaseMs,
-      });
+      // yt-dlp can take up to the backend's 30-second resolve limit; retries are manual in the sheet.
+      const { data } = await http.post('/resolve', { url: ctx.url });
       const result = parseResolveResult(data);
 
       // Cada formato debe ser https (o http solo en dev) y los "proxy" deben apuntar a TU backend.

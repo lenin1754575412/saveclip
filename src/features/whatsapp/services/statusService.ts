@@ -85,6 +85,7 @@ export async function saveStatus(item: StatusItem, albumName: string) {
       id: `wa-${Date.now().toString(36)}`,
       pageUrl: null,
       platform: 'whatsapp',
+      mediaType: item.type,
       title: item.type === 'video' ? 'Estado de WhatsApp (video)' : 'Estado de WhatsApp (imagen)',
       thumbnail: item.type === 'image' ? saved.uri : null,
       duration: null,

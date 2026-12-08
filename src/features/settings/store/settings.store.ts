@@ -43,13 +43,14 @@ export const useSettingsStore = create<SettingsStore>()(
     }),
     {
       name: 'saveclip.settings',
-      version: 4,
+      version: 5,
       storage: persistStorage,
       migrate: (persisted, version) => ({
         ...DEFAULTS,
         ...(persisted as Partial<SettingsStore>),
         // v1 guardaba 'system' por defecto: se migra a oscuro una sola vez.
         ...(version < 2 ? { themeMode: 'dark' } : {}),
+        ...(version < 5 ? { recentDownloadsView: DEFAULTS.recentDownloadsView } : {}),
       }),
     },
   ),

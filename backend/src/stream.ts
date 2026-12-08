@@ -72,31 +72,67 @@ export function buildFfmpegArgs(
   return args;
 }
 
-/**
- * Envía la respuesta en streaming. No se escribe nada en disco. Espera el primer fragmento antes de
- * responder 200, para poder devolver un error JSON si ffmpeg falla al arrancar.
- */
-export function streamMerged(
+export function buildAudioFfmpegArgs(
+  audio: StreamSelection['video'],
+  { ext, bitrate, maxBytes }: { ext: 'mp3' | 'm4a'; bitrate: number; maxBytes: number },
+) {
+  if (!['mp3', 'm4a'].includes(ext) || ![128, 192, 320].includes(bitrate)) {
+    throw new ApiError('NOT_AVAILABLE');
+  }
+  const args = [
+    '-nostdin',
+    '-hide_banner',
+    '-loglevel',
+    'error',
+    '-threads',
+    '1',
+    '-protocol_whitelist',
+    'https,tls,tcp',
+  ];
+  const headers = headerBlock(audio.http_headers);
+  args.push('-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_delay_max', '5');
+  if (headers) args.push('-headers', headers);
+  args.push(
+    '-i',
+    audio.url,
+    '-map',
+    '0:a:0',
+    '-vn',
+    '-c:a',
+    ext === 'mp3' ? 'libmp3lame' : 'aac',
+    '-b:a',
+    `${bitrate}k`,
+    '-fs',
+    String(maxBytes),
+  );
+  if (ext === 'm4a') {
+    args.push('-movflags', 'frag_keyframe+empty_moov+default_base_moof');
+  }
+  args.push('-f', ext === 'mp3' ? 'mp3' : 'mp4', 'pipe:1');
+  return args;
+}
+
+function streamFfmpeg(
   res: ServerResponse,
-  selection: StreamSelection,
+  args: string[],
   {
     config,
     sizeEstimate,
     onFinish,
-  }: { config: BackendConfig; sizeEstimate: number | null; onFinish: () => void },
+    mime,
+    filename,
+  }: {
+    config: BackendConfig;
+    sizeEstimate: number | null;
+    onFinish: () => void;
+    mime: string;
+    filename: string;
+  },
 ) {
-  const formats = selection.audio ? [selection.video, selection.audio] : [selection.video];
-  for (const f of formats) {
-    if (!isSafeMediaUrl(f.url)) {
-      onFinish();
-      throw new ApiError('RESOLVER_DOWN');
-    }
-  }
-  const ff = spawn(
-    config.ffmpegBin,
-    buildFfmpegArgs(selection, { maxBytes: config.maxFileBytes }),
-    { stdio: ['ignore', 'pipe', 'pipe'], shell: false },
-  );
+  const ff = spawn(config.ffmpegBin, args, {
+    stdio: ['ignore', 'pipe', 'pipe'],
+    shell: false,
+  });
   let started = false;
   let finished = false;
   const done = () => {
@@ -126,8 +162,8 @@ export function streamMerged(
   ff.stdout.once('data', (first) => {
     started = true;
     res.writeHead(200, {
-      'Content-Type': 'video/mp4',
-      'Content-Disposition': 'attachment; filename="video.mp4"',
+      'Content-Type': mime,
+      'Content-Disposition': `attachment; filename="${filename}"`,
       'Cache-Control': 'no-store',
       'X-Content-Type-Options': 'nosniff',
       ...(sizeEstimate ? { 'X-Estimated-Size': String(sizeEstimate) } : {}),
@@ -137,11 +173,74 @@ export function streamMerged(
   });
   ff.on('close', (code) => {
     if (!started) return fail(new ApiError('RESOLVER_DOWN'));
-    if (code !== 0 && !res.writableEnded) res.destroy(); // corte a mitad: la app lo verá como error y reintentará
+    if (code !== 0 && !res.writableEnded) res.destroy();
     done();
   });
   res.on('close', () => {
-    ff.kill('SIGKILL'); // el cliente canceló o se desconectó
+    ff.kill('SIGKILL');
     done();
   });
+}
+
+/**
+ * Envía la respuesta en streaming. No se escribe nada en disco. Espera el primer fragmento antes de
+ * responder 200, para poder devolver un error JSON si ffmpeg falla al arrancar.
+ */
+export function streamMerged(
+  res: ServerResponse,
+  selection: StreamSelection,
+  {
+    config,
+    sizeEstimate,
+    onFinish,
+  }: { config: BackendConfig; sizeEstimate: number | null; onFinish: () => void },
+) {
+  const formats = selection.audio ? [selection.video, selection.audio] : [selection.video];
+  for (const f of formats) {
+    if (!isSafeMediaUrl(f.url)) {
+      onFinish();
+      throw new ApiError('RESOLVER_DOWN');
+    }
+  }
+  streamFfmpeg(res, buildFfmpegArgs(selection, { maxBytes: config.maxFileBytes }), {
+    config,
+    sizeEstimate,
+    onFinish,
+    mime: 'video/mp4',
+    filename: 'video.mp4',
+  });
+}
+
+export function streamAudio(
+  res: ServerResponse,
+  audio: StreamSelection['video'],
+  {
+    config,
+    sizeEstimate,
+    ext,
+    bitrate,
+    onFinish,
+  }: {
+    config: BackendConfig;
+    sizeEstimate: number | null;
+    ext: 'mp3' | 'm4a';
+    bitrate: number;
+    onFinish: () => void;
+  },
+) {
+  if (!isSafeMediaUrl(audio.url)) {
+    onFinish();
+    throw new ApiError('RESOLVER_DOWN');
+  }
+  streamFfmpeg(
+    res,
+    buildAudioFfmpegArgs(audio, { ext, bitrate, maxBytes: config.maxFileBytes }),
+    {
+      config,
+      sizeEstimate,
+      onFinish,
+      mime: ext === 'mp3' ? 'audio/mpeg' : 'audio/mp4',
+      filename: `audio.${ext}`,
+    },
+  );
 }

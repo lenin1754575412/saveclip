@@ -19,9 +19,9 @@ describe('addEntry', () => {
 
 describe('filterEntries', () => {
   const entries = [
-    { id: '1', title: 'Receta Ramen', platform: 'instagram' },
-    { id: '2', title: 'Supercar Drift', platform: 'youtube' },
-    { id: '3', title: 'Ramen en casa', platform: 'youtube' },
+    { id: '1', title: 'Receta Ramen', platform: 'instagram', mediaType: 'video' },
+    { id: '2', title: 'Supercar Drift', platform: 'youtube', mediaType: 'audio' },
+    { id: '3', title: 'Ramen en casa', platform: 'youtube', mediaType: 'video' },
   ];
   it('filtra por texto sin distinguir mayúsculas', () => {
     expect(filterEntries(entries, { query: 'RAMEN' }).map((e) => e.id)).toEqual(['1', '3']);
@@ -34,5 +34,14 @@ describe('filterEntries', () => {
   });
   it('sin filtros devuelve todo', () => {
     expect(filterEntries(entries).length).toBe(3);
+  });
+  it('filtra por audio o video y combina con la plataforma', () => {
+    expect(filterEntries(entries, { mediaType: 'audio' }).map((e) => e.id)).toEqual(['2']);
+    expect(filterEntries(entries, { platform: 'youtube', mediaType: 'video' }).map((e) => e.id)).toEqual(['3']);
+  });
+  it('trata las entradas antiguas sin tipo como videos', () => {
+    const legacy = [{ id: 'legacy', title: 'Video antiguo', platform: 'youtube' }];
+    expect(filterEntries(legacy, { mediaType: 'video' })).toEqual(legacy);
+    expect(filterEntries(legacy, { mediaType: 'audio' })).toEqual([]);
   });
 });

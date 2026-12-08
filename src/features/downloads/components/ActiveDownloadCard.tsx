@@ -1,4 +1,4 @@
-import { View } from 'react-native';
+import { Platform, View } from 'react-native';
 
 import { platformLabel } from '@/core/config/platforms';
 import { Card, Icon, IconButton, ProgressBar, SectionLabel, Text } from '@/shared/components';
@@ -18,6 +18,10 @@ export function ActiveDownloadCard({ item, position = 1, total = 1 }) {
   const downloading = item.status === 'downloading';
   const paused = item.status === 'paused';
   const saving = item.status === 'saving';
+  const destination =
+    item.mediaType === 'audio' && Platform.OS === 'ios'
+      ? 'Se guardará en los archivos de SaveClip'
+      : `Se guardará en el álbum ${item.albumName}`;
 
   return (
     <Card className="gap-4">
@@ -42,7 +46,14 @@ export function ActiveDownloadCard({ item, position = 1, total = 1 }) {
               {item.title}
             </Text>
             <Text variant="caption" tone="muted" numberOfLines={1}>
-              {[platformLabel(item.platform), item.quality, formatBytes(item.sizeBytes)].filter((x) => x && x !== '—').join(' • ')}
+              {[
+                item.mediaType === 'audio' ? 'Audio' : 'Video',
+                platformLabel(item.platform),
+                item.quality,
+                formatBytes(item.sizeBytes),
+              ]
+                .filter((x) => x && x !== '—')
+                .join(' • ')}
             </Text>
           </View>
           <View className="mt-1 flex-row items-center justify-between">
@@ -62,7 +73,7 @@ export function ActiveDownloadCard({ item, position = 1, total = 1 }) {
         <View className="flex-1 flex-row items-center gap-2">
           <Icon name="folder-open" size={16} color="#FF4757" />
           <Text variant="caption" tone="muted" numberOfLines={1} className="flex-1">
-            Se guardará en el álbum {item.albumName}
+            {destination}
           </Text>
         </View>
         <View className="flex-row gap-1">

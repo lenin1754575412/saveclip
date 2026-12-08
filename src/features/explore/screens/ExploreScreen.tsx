@@ -86,8 +86,8 @@ export function ExploreScreen() {
           </View>
           <AppHeader>
             <LinkInputCard onSubmit={({ url, platform }) => begin({ url, platform })} />
+            <CompatChips />
           </AppHeader>
-          <CompatChips />
           {recent.length > 0 ? <View style={{ height: 240 }} /> : null}
 
           <View className="gap-4 px-5">
@@ -96,7 +96,7 @@ export function ExploreScreen() {
             ))}
 
             {recent.length > 0 ? (
-              <View className="gap-3">
+              <View className="gap-3 mt-40">
                 <View className="flex-row items-center justify-between">
                   <RNText className="font-label-bold text-[11px] uppercase tracking-widest text-white">
                     Descargas recientes

@@ -47,6 +47,7 @@ export function createMockResolver({
         duration: 45 + Math.floor(random() * 120),
         formats: HEIGHTS.map((height) => ({
           id: `mock-${height}`,
+          mediaType: 'video' as const,
           height,
           quality: qualityLabel(height),
           sizeBytes: SIZE_MB[height] * MB,

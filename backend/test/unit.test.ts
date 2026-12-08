@@ -3,7 +3,8 @@ import { test } from 'node:test';
 
 import { isSafeMediaUrl, validatePageUrl } from '../src/allowlist.ts';
 import { mapYtdlpError } from '../src/errors.ts';
-import { buildFfmpegArgs } from '../src/stream.ts';
+import { buildAudioFfmpegArgs, buildFfmpegArgs } from '../src/stream.ts';
+import { buildResolveResponse, selectAudioStream } from '../src/formats.ts';
 import { signToken, verifyToken } from '../src/token.ts';
 
 test('allowlist: acepta las 4 plataformas y normaliza', () => {
@@ -74,4 +75,101 @@ test('ffmpeg: restringe protocolos, limita tamaño y filtra cabeceras', () => {
   assert.ok(!headers.includes('X-Evil'));
   assert.ok(!/\r\nInjected/.test(headers));
   assert.deepEqual(args.filter((a) => a === '-i').length, 2);
+});
+
+test('audio: resuelve opciones MP3/M4A con tres bitrates desde una pista disponible', () => {
+  const info = {
+    id: 'abc123',
+    title: 'Example',
+    duration: 60,
+    formats: [
+      {
+        url: 'https://cdn.example/audio',
+        protocol: 'https',
+        vcodec: 'none',
+        acodec: 'opus',
+        abr: 160,
+      },
+      {
+        url: 'https://cdn.example/video',
+        protocol: 'https',
+        vcodec: 'avc1',
+        acodec: 'none',
+        height: 720,
+      },
+    ],
+  };
+  const config = {
+    port: 8787,
+    host: '0.0.0.0',
+    appSecret: 'secret',
+    ytdlpBin: 'yt-dlp',
+    ffmpegBin: 'ffmpeg',
+    resolveTimeoutMs: 1000,
+    streamTimeoutMs: 1000,
+    maxFileBytes: 2_000_000_000,
+    maxConcurrentStreams: 2,
+    maxConcurrentResolves: 2,
+    ratePerMinute: 60,
+    clientIpHeader: '',
+    tokenTtlSeconds: 900,
+    infoCacheSeconds: 60,
+    publicUrl: 'https://saveclip.example',
+    directHosts: [],
+  };
+  const result = buildResolveResponse(info, {
+    pageUrl: 'https://www.youtube.com/watch?v=abc123',
+    config,
+    now: 1_000_000,
+  });
+  const audioFormats = result.formats.filter((format) => format.mediaType === 'audio');
+
+  assert.equal(selectAudioStream(info)?.url, 'https://cdn.example/audio');
+  assert.deepEqual(
+    audioFormats.map((format) => format.id),
+    [
+      'audio-mp3-128',
+      'audio-mp3-192',
+      'audio-mp3-320',
+      'audio-m4a-128',
+      'audio-m4a-192',
+      'audio-m4a-320',
+    ],
+  );
+  const audioToken = new URL(audioFormats[0]!.url).searchParams.get('t');
+  assert.deepEqual(
+    (({ mediaType, ext, bitrate }) => ({ mediaType, ext, bitrate }))(
+      verifyToken(audioToken, 'secret', 1_000_000),
+    ),
+    { mediaType: 'audio', ext: 'mp3', bitrate: 128 },
+  );
+});
+
+test('ffmpeg: codifica audio al formato y bitrate solicitados', () => {
+  const args = buildAudioFfmpegArgs(
+    {
+      url: 'https://cdn.example/audio',
+      http_headers: { Referer: 'https://platform.example', 'X-Evil': 'ignored' },
+    },
+    { ext: 'mp3', bitrate: 320, maxBytes: 1000 },
+  );
+
+  assert.equal(args[args.indexOf('-protocol_whitelist') + 1], 'https,tls,tcp');
+  assert.equal(args[args.indexOf('-c:a') + 1], 'libmp3lame');
+  assert.equal(args[args.indexOf('-b:a') + 1], '320k');
+  assert.equal(args[args.indexOf('-fs') + 1], '1000');
+  assert.ok(!args.some((arg) => arg.includes('X-Evil')));
+  assert.equal(args[args.length - 2], 'mp3');
+});
+
+test('ffmpeg: genera M4A AAC con bitrate y contenedor fragmentado', () => {
+  const args = buildAudioFfmpegArgs(
+    { url: 'https://cdn.example/audio' },
+    { ext: 'm4a', bitrate: 192, maxBytes: 1000 },
+  );
+
+  assert.equal(args[args.indexOf('-c:a') + 1], 'aac');
+  assert.equal(args[args.indexOf('-b:a') + 1], '192k');
+  assert.ok(args.includes('frag_keyframe+empty_moov+default_base_moof'));
+  assert.equal(args[args.length - 2], 'mp4');
 });

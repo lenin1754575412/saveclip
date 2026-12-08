@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
+import { Platform } from 'react-native';
 
 import { toAppError, userMessage } from '@/core/api/errors';
 import { usePermissions } from '@/core/permissions';
@@ -34,6 +35,7 @@ export function useStartDownload() {
 
   const start = useCallback(
     (job) => {
+      if (job.mediaType === 'audio' && Platform.OS === 'ios') return enqueue(job);
       if (status === 'granted') return enqueue(job);
       pendingRef.current = job;
       setPending(job);

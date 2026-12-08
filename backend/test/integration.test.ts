@@ -85,22 +85,27 @@ test('POST /resolve (YouTube): devuelve 360p a 4K, sin storyboards ni HLS', asyn
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.equal(data.platform, 'youtube');
+  const videoFormats = data.formats.filter((f) => f.mediaType === 'video');
+  const audioFormats = data.formats.filter((f) => f.mediaType === 'audio');
   assert.deepEqual(
-    data.formats.map((f) => f.quality),
-    ['4K', '2K', '1080p', '720p', '480p', '360p'],
+    videoFormats.map((f) => f.quality),
+    ['4K', '1080p', '720p', '480p', '360p'],
   );
-  assert.ok(
-    data.formats.every((f) => f.mode === 'proxy' && f.url.startsWith(`${base}/download?t=`)),
-  );
-  assert.ok(data.formats.every((f) => f.hasAudio === true));
-  assert.equal(data.formats.find((f) => f.height === 1080).mime, 'video/mp4');
+  assert.equal(audioFormats.length, 6);
+  assert.ok(videoFormats.every((f) => f.mode === 'proxy' && f.url.startsWith(`${base}/download?t=`)));
+  assert.ok(videoFormats.every((f) => f.hasAudio === true));
+  assert.equal(videoFormats.find((f) => f.height === 1080).mime, 'video/mp4');
+  assert.ok(audioFormats.every((f) => f.mode === 'proxy' && f.hasAudio === true));
 });
 
 test('POST /resolve (TikTok): un solo archivo con audio, por proxy por exigir cabeceras', async () => {
   const data = await (await post({ url: 'https://www.tiktok.com/@a/video/7300' })).json();
-  assert.equal(data.formats.length, 1);
-  assert.equal(data.formats[0].quality, '1080p'); // 576×1024 vertical ≈ 1024 -> estándar 1080
-  assert.equal(data.formats[0].mode, 'proxy');
+  const videoFormats = data.formats.filter((f) => f.mediaType === 'video');
+  const audioFormats = data.formats.filter((f) => f.mediaType === 'audio');
+  assert.equal(videoFormats.length, 1);
+  assert.equal(videoFormats[0].quality, '1080p'); // 576×1024 vertical ≈ 1024 -> estándar 1080
+  assert.equal(videoFormats[0].mode, 'proxy');
+  assert.equal(audioFormats.length, 6);
 });
 
 test('POST /resolve: errores tipificados', async () => {
@@ -149,6 +154,16 @@ test('GET /download: une video+audio por ffmpeg y entrega MP4 en streaming', asy
   assert.equal(inputs.length, 2);
   assert.ok(inputs[0].includes('avc1.640028'), 'elige el video H.264 de 1080p');
   assert.ok(inputs[1].includes('audio-m4a'), 'prefiere audio AAC');
+});
+
+test('GET /download: entrega audio MP3 con formato y bitrate firmados', async () => {
+  const data = await (await post({ url: 'https://www.youtube.com/watch?v=abc123' })).json();
+  const format = data.formats.find((f) => f.id === 'audio-mp3-320');
+  const res = await fetch(format.url);
+  assert.equal(res.status, 200);
+  assert.equal(res.headers.get('content-type'), 'audio/mpeg');
+  assert.match(res.headers.get('content-disposition'), /audio\.mp3/);
+  assert.equal((await res.arrayBuffer()).byteLength, 4096);
 });
 
 test('GET /download: token inválido o manipulado', async () => {

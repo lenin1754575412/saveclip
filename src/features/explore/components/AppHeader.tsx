@@ -5,7 +5,7 @@ import { Text as RNText, View } from 'react-native';
 export function AppHeader({ children }: { children: ReactNode }) {
   return (
     <View
-      style={{ minHeight: 220, paddingHorizontal: 20, paddingBottom: 8 }}
+      style={{ minHeight: 220, paddingHorizontal: 20, paddingBottom: 10 }}
       className="justify-end"
     >
       <View className="items-center gap-5">

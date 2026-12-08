@@ -59,7 +59,7 @@ export function CompatChips() {
 
   return (
     <View className="h-12 items-center justify-center">
-      <View className="flex-row items-center gap-0.5">
+      <View className="flex-row items-center gap-8">
         {ITEMS.map((item) => (
           <Pressable
             key={item.label}
@@ -69,7 +69,7 @@ export function CompatChips() {
             className="items-center justify-center active:opacity-70"
             style={{ width: 42, height: 42 }}
           >
-            <FontAwesome5 name={item.icon} size={28} color={item.color} brand style={ICON_SHADOW} />
+            <FontAwesome5 name={item.icon} size={32} color={item.color} brand style={ICON_SHADOW} />
           </Pressable>
         ))}
       </View>

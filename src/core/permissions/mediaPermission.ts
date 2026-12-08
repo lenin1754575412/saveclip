@@ -5,7 +5,7 @@ import { Linking, Platform } from 'react-native';
 // Expo Go no puede pedir permisos completos de medios en Android; la app necesita un development build.
 const UNAVAILABLE_IN_EXPO_GO = Platform.OS === 'android' && Constants.appOwnership === 'expo';
 const WRITE_ONLY = Platform.OS === 'ios';
-const GRANULAR: MediaLibrary.GranularPermission[] = ['video'];
+const GRANULAR: MediaLibrary.GranularPermission[] = ['video', 'audio'];
 
 /** 'undetermined' | 'granted' | 'denied' (se puede volver a pedir) | 'blocked' (solo en Ajustes). */
 function toState(response) {

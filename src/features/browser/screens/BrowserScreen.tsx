@@ -1,13 +1,12 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { BackHandler, Pressable, Text as RNText, View } from 'react-native';
+import { BackHandler, View } from 'react-native';
 import type { PlatformConfig } from '@/core/config/platforms';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewProps } from 'react-native-webview';
 
 import { env } from '@/core/config/env';
 import { getPlatformById } from '@/core/config/platforms';
-import { devMockChain } from '@/core/resolvers';
 import { isNavigationAllowed } from '@/core/security/webviewGuards';
 import { DownloadFlowModals, useDownloadFlow } from '@/features/downloads';
 import { useSettingsStore } from '@/features/settings/store/settings.store';
@@ -145,18 +144,6 @@ function Browser({ platform }: { platform: PlatformConfig }) {
           alignItems: 'flex-end',
         }}
       >
-        {__DEV__ ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Simular detección"
-            onPress={() => begin({ url: platform.url, platform: platform.id }, devMockChain)}
-            className="rounded-full border border-secondary-500 bg-surface px-3 py-2 dark:bg-surface-dark"
-          >
-            <RNText className="font-label text-[11px] text-secondary-500">
-              Simular detección (dev)
-            </RNText>
-          </Pressable>
-        ) : null}
         <DetectButton
           state={modalActive ? 'detecting' : detected ? 'ready' : 'idle'}
           badge={detected ? '✓' : null}

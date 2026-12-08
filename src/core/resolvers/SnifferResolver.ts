@@ -41,6 +41,7 @@ export const snifferResolver = {
       const mime = candidate.mime?.startsWith('video/') ? candidate.mime : 'video/mp4';
       formats.push({
         id: `sniffed-${index}`,
+        mediaType: 'video',
         height,
         quality: qualityLabel(height),
         sizeBytes: null,

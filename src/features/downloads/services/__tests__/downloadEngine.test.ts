@@ -47,7 +47,8 @@ jest.mock('@/core/storage', () => ({
   ensureTmpDir: () => mockEnsureTmpDir(),
   fileSize: (path: string) => mockFileSize(path),
   freeSpace: () => mockFreeSpace(),
-  saveToAlbum: (path: string, albumName: string) => mockSaveToAlbum(path, albumName),
+  saveDownloadedMedia: (path: string, albumName: string, entry: object) =>
+    mockSaveToAlbum(path, albumName, entry),
   TMP_DIR: 'file:///tmp/',
 }));
 
@@ -79,6 +80,7 @@ const request = {
   },
   format: {
     id: '720',
+    mediaType: 'video',
     url: 'https://rr1---sn-test.googlevideo.com/videoplayback',
     quality: '720p',
     height: 720,
@@ -121,12 +123,13 @@ describe('downloadEngine.enqueue', () => {
   it('adds an allowed video format to the queue with its metadata', () => {
     const id = downloadEngine.enqueue(request);
 
-    expect(id).toMatch(/^media123-720-/);
+    expect(id).toMatch(/^media123-video-720-/);
     expect(mockQueueState.add).toHaveBeenCalledWith(
       expect.objectContaining({
         id,
         pageUrl: request.pageUrl,
         platform: 'youtube',
+        mediaType: 'video',
         title: 'Example video',
         quality: '720p',
         sourceUrl: request.format.url,
@@ -134,6 +137,27 @@ describe('downloadEngine.enqueue', () => {
         status: 'queued',
         progress: 0,
       }),
+    );
+  });
+
+  it('queues an audio format with its output type and bitrate metadata', () => {
+    const id = downloadEngine.enqueue({
+      ...request,
+      format: {
+        ...request.format,
+        id: 'audio-mp3-192',
+        mediaType: 'audio',
+        height: null,
+        bitrate: 192,
+        quality: 'MP3 · 192 kbps',
+        mime: 'audio/mpeg',
+        ext: 'mp3',
+      },
+    });
+
+    expect(id).toMatch(/^media123-audio-192-/);
+    expect(mockQueueState.add).toHaveBeenCalledWith(
+      expect.objectContaining({ id, mediaType: 'audio', ext: 'mp3' }),
     );
   });
 
@@ -165,11 +189,50 @@ describe('downloadEngine.init', () => {
     downloadEngine.init();
     await waitForQueueToEmpty();
 
-    expect(mockSaveToAlbum).toHaveBeenCalledWith(expect.stringContaining(id), 'SaveClip');
+    expect(mockSaveToAlbum).toHaveBeenCalledWith(
+      expect.stringContaining(id),
+      'SaveClip',
+      expect.objectContaining({ id, mediaType: 'video' }),
+    );
     expect(mockHistoryAdd).toHaveBeenCalledWith(
-      expect.objectContaining({ id, status: 'completed', assetId: 'asset-1' }),
+      expect.objectContaining({
+        id,
+        mediaType: 'video',
+        status: 'completed',
+        assetId: 'asset-1',
+      }),
     );
     expect(mockQueueState.remove).toHaveBeenCalledWith(id);
+  });
+
+  it('saves a valid audio response and records it as audio', async () => {
+    const id = downloadEngine.enqueue({
+      ...request,
+      format: {
+        ...request.format,
+        id: 'audio-m4a-192',
+        mediaType: 'audio',
+        height: null,
+        bitrate: 192,
+        quality: 'M4A · 192 kbps',
+        mime: 'audio/mp4',
+        ext: 'm4a',
+      },
+    });
+    mockDownloadAsync.mockResolvedValue({ status: 200, mimeType: 'audio/mp4' });
+    mockNextToStart.mockImplementation((items) => items.filter((item) => item.status === 'queued'));
+
+    downloadEngine.init();
+    await waitForQueueToEmpty();
+
+    expect(mockSaveToAlbum).toHaveBeenCalledWith(
+      expect.stringContaining(id),
+      'SaveClip',
+      expect.objectContaining({ id, mediaType: 'audio', mime: 'audio/mp4' }),
+    );
+    expect(mockHistoryAdd).toHaveBeenCalledWith(
+      expect.objectContaining({ id, mediaType: 'audio', status: 'completed' }),
+    );
   });
 
   it('records an empty downloaded file as a failed history entry', async () => {

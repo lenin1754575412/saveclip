@@ -1,6 +1,6 @@
 /**
  * Calidades. Formato de cada `format`:
- * { id, height|null, quality, sizeBytes|null, mime, ext, hasAudio, url, mode: 'direct'|'proxy' }
+ * { id, mediaType, height|null, bitrate|null, quality, sizeBytes|null, mime, ext, hasAudio, url, mode }
  */
 export const STANDARD_HEIGHTS = [144, 240, 360, 480, 720, 1080, 1440, 2160, 4320];
 
@@ -32,13 +32,18 @@ export function snapHeight(height: number) {
 export type FormatLike = {
   id?: string;
   height?: number | null;
+  bitrate?: number | null;
   quality?: string;
   sizeBytes?: number | null;
   hasAudio?: boolean;
 };
 
 export function sortFormats<T extends FormatLike>(formats: T[]): T[] {
-  return [...formats].sort((a, b) => (b.height ?? -1) - (a.height ?? -1));
+  return [...formats].sort(
+    (a, b) =>
+      (b.height ?? -1) - (a.height ?? -1) ||
+      (b.bitrate ?? -1) - (a.bitrate ?? -1),
+  );
 }
 
 /**

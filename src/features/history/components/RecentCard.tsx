@@ -23,11 +23,12 @@ export function RecentCard({ entry, onPress, view = 'grid' }) {
         <DownloadThumb
           uri={entry.thumbnail}
           platform={entry.platform}
+          icon={entry.mediaType === 'audio' ? 'audiotrack' : 'movie'}
           size={isGrid ? 176 : 84}
           radius={16}
           style={{ width: '100%', height: '100%' }}
         />
-        {!entry.thumbnail && entry.filePath ? (
+        {entry.mediaType !== 'audio' && !entry.thumbnail && entry.filePath ? (
           <VideoFrameThumbnail
             uri={entry.filePath}
             style={{ position: 'absolute', width: '100%', height: '100%' }}

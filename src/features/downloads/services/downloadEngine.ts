@@ -13,7 +13,7 @@ import {
   ensureTmpDir,
   fileSize,
   freeSpace,
-  saveToAlbum,
+  saveDownloadedMedia,
   TMP_DIR,
 } from '@/core/storage';
 import { logger } from '@/core/logger';
@@ -67,11 +67,12 @@ function enqueue({ pageUrl, info, format, albumName }) {
 
   const id = `${String(info.id)
     .replace(/[^\w-]/g, '')
-    .slice(0, 30)}-${format.height ?? 'x'}-${Date.now().toString(36)}`;
+    .slice(0, 30)}-${format.mediaType ?? 'video'}-${format.height ?? format.bitrate ?? 'x'}-${Date.now().toString(36)}`;
   queue().add({
     id,
     pageUrl,
     platform: info.platform,
+    mediaType: format.mediaType ?? 'video',
     title: info.title,
     thumbnail: info.thumbnail ?? null,
     duration: info.duration ?? null,
@@ -169,7 +170,7 @@ async function preflight(item) {
   }
 }
 
-function checkResponse(result) {
+function checkResponse(result, mediaType: 'video' | 'audio') {
   const status = result?.status ?? 0;
   const mime = result?.mimeType ?? '';
   if (__DEV__) console.warn('[download] respuesta HTTP:', status, mime);
@@ -177,7 +178,12 @@ function checkResponse(result) {
   if (status >= 500) throw new AppError('RESOLVER_DOWN');
   if (status >= 400) throw new AppError('NOT_AVAILABLE'); // 403/404: enlace vencido o retirado
   // Un enlace vencido suele devolver una página HTML en vez del video.
-  if (mime && !isMimeAllowed(mime) && !/octet-stream/i.test(mime))
+  const expectedPrefix = `${mediaType}/`;
+  if (
+    mime &&
+    ((!isMimeAllowed(mime) && !/octet-stream/i.test(mime)) ||
+      (!String(mime).toLowerCase().startsWith(expectedPrefix) && !/octet-stream/i.test(mime)))
+  )
     throw new AppError('NOT_AVAILABLE');
 }
 
@@ -246,7 +252,7 @@ async function download(item) {
         throw toAppError(error);
       }
       if (intents.has(item.id)) return;
-      checkResponse(result);
+      checkResponse(result, item.mediaType ?? 'video');
     },
     { retries: LIMITS.downloadRetries, baseMs: LIMITS.retryBaseMs },
   );
@@ -256,13 +262,19 @@ async function download(item) {
 
 async function completeDownload(item, path, size) {
   queue().update(item.id, { status: 'saving', progress: 1, speed: 0, eta: null });
-  const saved = await saveToAlbum(path, item.albumName);
+  const saved = await saveDownloadedMedia(path, item.albumName, {
+    id: item.id,
+    title: item.title,
+    mime: item.mime,
+    mediaType: item.mediaType ?? 'video',
+  });
   await deleteQuiet(path);
 
   history().add({
     id: item.id,
     pageUrl: item.pageUrl,
     platform: item.platform,
+    mediaType: item.mediaType ?? 'video',
     title: item.title,
     thumbnail: item.thumbnail,
     duration: item.duration,
@@ -286,6 +298,7 @@ async function recordFailedDownload(id, item, error) {
     id,
     pageUrl: item.pageUrl,
     platform: item.platform,
+    mediaType: item.mediaType ?? 'video',
     title: item.title,
     thumbnail: item.thumbnail,
     duration: item.duration,

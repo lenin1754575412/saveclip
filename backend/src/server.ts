@@ -5,8 +5,13 @@ import { pathToFileURL } from 'node:url';
 import { validatePageUrl } from './allowlist.ts';
 import { loadConfig } from './config.ts';
 import { ApiError } from './errors.ts';
-import { availableHeights, buildResolveResponse, selectStreams } from './formats.ts';
-import { streamMerged } from './stream.ts';
+import {
+  availableHeights,
+  buildResolveResponse,
+  selectAudioStream,
+  selectStreams,
+} from './formats.ts';
+import { streamAudio, streamMerged } from './stream.ts';
 import { signToken, verifyToken } from './token.ts';
 import { createInfoProvider } from './ytdlp.ts';
 import type { BackendConfig } from './types.ts';
@@ -103,8 +108,33 @@ export function createApp(config: BackendConfig = loadConfig()) {
     if (activeStreams >= config.maxConcurrentStreams) throw new ApiError('RATE_LIMITED', 'Hay demasiadas descargas en curso. Inténtalo en un momento.');
 
     const info = await getInfo(pageUrl);
-    if (!availableHeights(info).includes(payload.h)) throw new ApiError('NOT_AVAILABLE');
-    const selection = selectStreams(info, payload.h);
+    const mediaType = payload.mediaType ?? 'video';
+    if (mediaType === 'audio') {
+      if (
+        !['mp3', 'm4a'].includes(payload.ext ?? '') ||
+        ![128, 192, 320].includes(payload.bitrate ?? 0)
+      )
+        throw new ApiError('NOT_AVAILABLE');
+      const audio = selectAudioStream(info);
+      if (!audio) throw new ApiError('NOT_AVAILABLE');
+      const sizeEstimate = info.duration
+        ? Math.round(((payload.bitrate ?? 0) * 1000 * info.duration) / 8)
+        : null;
+      activeStreams += 1;
+      streamAudio(res, audio, {
+        config,
+        sizeEstimate,
+        ext: payload.ext as 'mp3' | 'm4a',
+        bitrate: payload.bitrate!,
+        onFinish: () => (activeStreams -= 1),
+      });
+      return;
+    }
+
+    if (mediaType !== 'video' || !Number.isInteger(payload.h)) throw new ApiError('NOT_AVAILABLE');
+    const height = payload.h!;
+    if (!availableHeights(info).includes(height)) throw new ApiError('NOT_AVAILABLE');
+    const selection = selectStreams(info, height);
     if (!selection) throw new ApiError('NOT_AVAILABLE');
 
     const streams = selection.audio ? [selection.video, selection.audio] : [selection.video];

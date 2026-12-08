@@ -4,7 +4,9 @@ import type { AppErrorCode } from '../api/errors';
 export type ResolverContext = { url?: string; platform?: string; sniffed?: unknown[] };
 export type ResolverFormat = {
   id: string;
+  mediaType: 'video' | 'audio';
   height?: number | null;
+  bitrate?: number | null;
   quality?: string;
   sizeBytes?: number | null;
   mime: string;

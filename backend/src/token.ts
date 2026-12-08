@@ -2,7 +2,14 @@ import { createHmac, timingSafeEqual } from 'node:crypto';
 
 import { ApiError } from './errors.ts';
 
-type TokenPayload = { u: string; h: number; exp: number };
+type TokenPayload = {
+  u: string;
+  h?: number;
+  mediaType?: 'video' | 'audio';
+  ext?: 'mp3' | 'm4a';
+  bitrate?: number;
+  exp: number;
+};
 
 const b64 = (buf) => Buffer.from(buf).toString('base64url');
 

@@ -15,14 +15,22 @@ const STATUS = {
 /** Fila del historial: miniatura, datos, estado y acciones según el estado. */
 export function HistoryRow({ entry, onPlay, onShare, onRedownload, onRemove }) {
   const status = STATUS[entry.status] ?? STATUS.failed;
-  const meta = [platformLabel(entry.platform), entry.quality, formatBytes(entry.sizeBytes), formatDate(entry.createdAt)]
+  const mediaType = entry.mediaType ?? 'video';
+  const mediaTypeLabel = mediaType === 'audio' ? 'Audio' : mediaType === 'image' ? 'Imagen' : 'Video';
+  const meta = [mediaTypeLabel, platformLabel(entry.platform), entry.quality, formatBytes(entry.sizeBytes), formatDate(entry.createdAt)]
     .filter((x) => x && x !== '—')
     .join(' • ');
 
   return (
     <Card className="gap-3 rounded-2xl p-3">
       <View className="flex-row gap-3">
-        <DownloadThumb uri={entry.thumbnail} platform={entry.platform} size={64} radius={12} />
+        <DownloadThumb
+          uri={entry.thumbnail}
+          platform={entry.platform}
+          icon={mediaType === 'audio' ? 'audiotrack' : mediaType === 'image' ? 'image' : 'movie'}
+          size={64}
+          radius={12}
+        />
         <View className="flex-1 justify-center gap-1">
           <Text variant="heading" className="text-[14px]" numberOfLines={2}>
             {entry.title}

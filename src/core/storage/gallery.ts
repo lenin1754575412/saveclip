@@ -1,7 +1,9 @@
 import * as MediaLibrary from 'expo-media-library/legacy';
+import { Platform } from 'react-native';
 
 import { AppError } from '../api/errors';
 import { sanitizeFilename } from '../security/sanitizeFilename';
+import { saveAudioToDocuments } from './files';
 
 /** Resuelve la URI reproducible de un asset de la galería. */
 async function assetUri(asset) {
@@ -21,6 +23,10 @@ async function assetUri(asset) {
  */
 export async function saveToAlbum(fileUri, albumName) {
   const name = sanitizeFilename(albumName, { fallback: 'SaveClip', maxLength: 40 });
+  const extension = fileUri.split(/[?#]/, 1)[0].split('.').pop()?.toLowerCase() ?? '';
+  const mediaType = ['mp3', 'm4a', 'aac', 'wav', 'ogg'].includes(extension)
+    ? MediaLibrary.MediaType.audio
+    : MediaLibrary.MediaType.video;
   try {
     let album = await MediaLibrary.getAlbumAsync(name);
     let asset;
@@ -32,7 +38,7 @@ export async function saveToAlbum(fileUri, albumName) {
         album,
         first: 1,
         sortBy: [[MediaLibrary.SortBy.creationTime, false]],
-        mediaType: [MediaLibrary.MediaType.video],
+        mediaType: [mediaType],
       });
       asset = page.assets[0];
     }
@@ -44,6 +50,13 @@ export async function saveToAlbum(fileUri, albumName) {
     if (/permission/i.test(String(message))) throw new AppError('PERMISSION_DENIED', undefined, { cause: error });
     throw error;
   }
+}
+
+export function saveDownloadedMedia(fileUri, albumName, entry) {
+  if (entry.mediaType === 'audio' && Platform.OS === 'ios') {
+    return saveAudioToDocuments(fileUri, entry.id, entry.title, entry.mime);
+  }
+  return saveToAlbum(fileUri, albumName);
 }
 
 /** ¿Sigue existiendo el archivo en la galería? (requiere permiso de lectura) */

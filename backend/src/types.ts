@@ -51,7 +51,9 @@ export interface StreamSelection {
 
 export interface ResolveFormat {
   id: string;
-  height: number;
+  mediaType: 'video' | 'audio';
+  height: number | null;
+  bitrate?: number | null;
   sizeBytes: number | null;
   mime: string;
   ext: string;

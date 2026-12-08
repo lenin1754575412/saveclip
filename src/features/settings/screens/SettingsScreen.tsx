@@ -57,10 +57,10 @@ export function SettingsScreen() {
     } else if (next === 'unavailable') {
       Alert.alert(
         'Permiso no disponible en Expo Go',
-        'SaveClip se está ejecutando dentro de Expo Go. Android solo puede conceder permisos a la app anfitriona, no a la simulación de SaveClip. Para pedir el permiso propio de SaveClip, instala una development build creada con Expo EAS.',
+        'SaveClip se está ejecutando dentro de Expo Go. Android solo puede conceder permisos a la app anfitriona, no a la simulación de SaveClip. Para pedir los permisos propios de SaveClip, instala una development build creada con Expo EAS.',
       );
     } else {
-      Alert.alert('Permiso no concedido', 'Android no concedió el acceso a videos. Puedes volver a intentarlo o habilitarlo en Ajustes.', [
+      Alert.alert('Permiso no concedido', 'Android no concedió el acceso a videos y audios. Puedes volver a intentarlo o habilitarlo en Ajustes.', [
         { text: 'Ahora no', style: 'cancel' },
         { text: 'Abrir Ajustes', onPress: permission.openSettings },
       ]);
@@ -121,7 +121,7 @@ export function SettingsScreen() {
           </Text>
           {permission.status === 'unavailable' ? (
             <Text variant="caption" tone="muted">
-              Ejecuta SaveClip como una development build para conceder el permiso a la app, no a Expo Go.
+              Ejecuta SaveClip como una development build para conceder los permisos a la app, no a Expo Go.
             </Text>
           ) : null}
           {permission.status !== 'granted' ? (

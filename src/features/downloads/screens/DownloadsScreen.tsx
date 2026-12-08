@@ -10,8 +10,13 @@ import { useDownloadFlow } from '../hooks/useDownloadFlow';
 import { useQueueStore } from '../store/queue.store';
 
 const FILTERS = [{ id: 'all', name: 'Todos' }, ...PLATFORM_LIST, { id: 'whatsapp', name: 'WhatsApp' }];
+const MEDIA_FILTERS = [
+  { id: 'all', name: 'Todos' },
+  { id: 'video', name: 'Videos' },
+  { id: 'audio', name: 'Audio' },
+];
 
-/** Cola activa (progreso real) + historial persistente con búsqueda, filtro y acciones. */
+/** Cola activa y historial con búsqueda, filtros de medio/plataforma y acciones. */
 export function DownloadsScreen() {
   const items = useQueueStore((s) => s.items);
   const list = useHistoryList();
@@ -46,6 +51,16 @@ export function DownloadsScreen() {
           />
           <SearchInput value={list.query} onChangeText={list.setQuery} placeholder="Buscar en el historial" />
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
+            {MEDIA_FILTERS.map((f) => (
+              <Chip
+                key={f.id}
+                label={f.name}
+                selected={list.mediaType === f.id}
+                onPress={() => list.setMediaType(f.id)}
+              />
+            ))}
+          </ScrollView>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerClassName="gap-2">
             {FILTERS.map((f) => (
               <Chip key={f.id} label={f.name} selected={list.platform === f.id} onPress={() => list.setPlatform(f.id)} />
             ))}
@@ -55,7 +70,7 @@ export function DownloadsScreen() {
             <EmptyState
               icon="download"
               title={list.total === 0 ? 'Aún no hay descargas' : 'Sin resultados'}
-              description={list.total === 0 ? 'Abre una plataforma en Explorar y guarda tu primer video.' : 'Prueba con otra búsqueda o filtro.'}
+              description={list.total === 0 ? 'Abre una plataforma en Explorar y guarda tu primer video o audio.' : 'Prueba con otra búsqueda o filtro.'}
             />
           ) : (
             list.entries.map((entry) => (

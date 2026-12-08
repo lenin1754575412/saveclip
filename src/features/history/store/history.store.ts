@@ -10,6 +10,7 @@ export interface HistoryEntry {
   id: string;
   pageUrl: string | null;
   platform: 'youtube' | 'facebook' | 'tiktok' | 'instagram' | 'whatsapp';
+  mediaType?: 'video' | 'audio' | 'image';
   title: string;
   thumbnail: string | null;
   duration: number | null;
@@ -32,7 +33,7 @@ interface HistoryStore {
 
 /**
  * Historial persistente (solo metadatos; los archivos viven en la galería).
- * Entry: { id, pageUrl, platform, title, thumbnail, duration, quality, status, error,
+ * Entry: { id, pageUrl, platform, mediaType, title, thumbnail, duration, quality, status, error,
  *          sizeBytes, createdAt, assetId, filePath }
  * status: 'completed' | 'failed' | 'missing'
  *
@@ -49,6 +50,24 @@ export const useHistoryStore = create<HistoryStore>()(
       remove: (id) => set((s) => ({ entries: s.entries.filter((e) => e.id !== id) })),
       clear: () => set({ entries: [] }),
     }),
-    { name: 'saveclip.history', version: 1, storage: persistStorage },
+    {
+      name: 'saveclip.history',
+      version: 2,
+      storage: persistStorage,
+      migrate: (persisted) => {
+        const state = (persisted ?? {}) as { entries?: HistoryEntry[] };
+        return {
+          ...state,
+          entries: (state.entries ?? []).map((entry) => ({
+            ...entry,
+            mediaType:
+              entry.mediaType ??
+              (entry.platform === 'whatsapp' && entry.title.toLowerCase().includes('(imagen)')
+                ? 'image'
+                : 'video'),
+          })),
+        };
+      },
+    },
   ),
 );

@@ -3,13 +3,13 @@ import { Modal, View } from 'react-native';
 import { Button, Icon, Text } from '@/shared/components';
 
 const COPY = {
-  undetermined: { title: 'Permiso para guardar videos', body: 'SaveClip necesita acceso a tu galería para guardar los videos descargados en su propio álbum. No lee ni sube tus fotos.', action: 'Permitir acceso' },
-  denied: { title: 'Permiso denegado', body: 'Sin este permiso no podemos guardar los videos en tu galería. Puedes volver a intentarlo.', action: 'Volver a intentar' },
+  undetermined: { title: 'Permiso para guardar medios', body: 'SaveClip necesita acceso a tu galería para guardar los videos y audios descargados en su propio álbum. No lee ni sube tus archivos.', action: 'Permitir acceso' },
+  denied: { title: 'Permiso denegado', body: 'Sin este permiso no podemos guardar videos y audios en tu galería. Puedes volver a intentarlo.', action: 'Volver a intentar' },
   blocked: { title: 'Permiso bloqueado', body: 'Android ya no volverá a preguntar. Actívalo manualmente en Ajustes › Permisos de la app.', action: 'Abrir ajustes' },
-  checking: { title: 'Permiso para guardar videos', body: 'Comprobando el estado del permiso…', action: 'Permitir acceso' },
+  checking: { title: 'Permiso para guardar medios', body: 'Comprobando el estado del permiso…', action: 'Permitir acceso' },
   unavailable: {
     title: 'Hace falta una compilación de desarrollo',
-    body: 'Expo Go no permite solicitar acceso completo a videos en Android. Crea una compilación de desarrollo con Expo EAS para probar el guardado en la galería.',
+    body: 'Expo Go no permite solicitar acceso a medios en Android. Crea una compilación de desarrollo con Expo EAS para probar el guardado en la galería.',
     action: 'Cerrar',
   },
 };

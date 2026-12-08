@@ -1,7 +1,7 @@
 # Backend de SaveClip
 
 La app funciona sola con el **motor simulado** (`EXPO_PUBLIC_PROVIDER=mock`). Para descargar de verdad
-YouTube, TikTok, Instagram y Facebook en **360p, 480p, 720p, 1080p, 2K y 4K** hace falta este backend.
+YouTube, TikTok, Instagram y Facebook en **360p, 480p, 720p, 1080p y 4K** hace falta este backend.
 
 ## Por qué hace falta un servidor
 
@@ -15,7 +15,7 @@ YouTube, TikTok, Instagram y Facebook en **360p, 480p, 720p, 1080p, 2K y 4K** ha
 ```
 App ──POST /resolve {url}──▶ Backend ──yt-dlp -J──▶ plataforma
  ◀── { title, thumbnail, formats:[360p..4K] } ──┘
-App ──GET /download?t=<token firmado>──▶ Backend ──ffmpeg (video+audio, sin recodificar)──▶ stream MP4
+App ──GET /download?t=<token firmado>──▶ Backend ──ffmpeg (video/audio)──▶ MP4, MP3 o M4A
 ```
 
 - `mode: "direct"`: el teléfono descarga del CDN (solo archivos con audio en CDN de `DIRECT_HOSTS`).
@@ -38,16 +38,18 @@ Respuesta `200`:
   "thumbnail": "https://...",
   "duration": 212,
   "formats": [
-    { "id": "h2160", "height": 2160, "quality": "4K", "sizeBytes": 250000000, "mime": "video/mp4", "ext": "mp4",
+    { "id": "h2160", "mediaType": "video", "height": 2160, "quality": "4K", "sizeBytes": 250000000, "mime": "video/mp4", "ext": "mp4",
       "hasAudio": true, "mode": "proxy", "url": "https://tu-backend/download?t=<token>" },
-    { "id": "h360", "height": 360, "quality": "360p", "...": "..." }
+    { "id": "h360", "mediaType": "video", "height": 360, "quality": "360p", "..." : "..." },
+    { "id": "audio-mp3-320", "mediaType": "audio", "height": null, "bitrate": 320, "quality": "MP3 · 320 kbps",
+      "mime": "audio/mpeg", "ext": "mp3", "hasAudio": true, "mode": "proxy", "url": "https://tu-backend/download?t=<token>" }
   ]
 }
 ```
-Solo se listan las calidades que el video **realmente tiene**. Si el video no tiene 4K, no aparece.
+Solo se listan las resoluciones de video que el contenido **realmente tiene**. Si no hay una pista de audio disponible, no se ofrecen formatos de audio. Cuando sí la hay, se ofrecen MP3 y M4A en 128, 192 y 320 kbps.
 
 ### `GET /download?t=<token>`
-Token firmado (HMAC-SHA256), válido 15 min. Responde `video/mp4` en streaming (MP4 fragmentado).
+Token firmado (HMAC-SHA256), válido 15 min. Responde video MP4 o audio MP3/M4A en streaming.
 No hay `Content-Length`: se envía `X-Estimated-Size` y la app calcula el progreso con el tamaño estimado.
 **No admite reanudación**: si se corta, la app reinicia esa descarga.
 
