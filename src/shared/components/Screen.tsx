@@ -11,7 +11,9 @@ import { cn } from '@/shared/utils/cn';
 type ScreenProps = {
   children?: ReactNode;
   scroll?: boolean;
+  nestedScrollEnabled?: boolean;
   padded?: boolean;
+  transparent?: boolean;
   edges?: ('top' | 'bottom' | 'left' | 'right')[];
   className?: string;
   contentClassName?: string;
@@ -20,7 +22,9 @@ type ScreenProps = {
 export function Screen({
   children,
   scroll = false,
+  nestedScrollEnabled = false,
   padded = true,
+  transparent = false,
   edges = ['top'],
   className,
   contentClassName,
@@ -31,7 +35,7 @@ export function Screen({
     paddingBottom: edges.includes('bottom') ? insets.bottom : 0,
   };
 
-  const base = 'flex-1 bg-background dark:bg-background-dark';
+  const base = transparent ? 'flex-1' : 'flex-1 bg-background dark:bg-background-dark';
 
   if (scroll) {
     return (
@@ -41,6 +45,7 @@ export function Screen({
           contentContainerClassName={cn(padded && 'px-5 pb-8', contentClassName)}
           showsVerticalScrollIndicator={false}
           keyboardShouldPersistTaps="handled"
+          nestedScrollEnabled={nestedScrollEnabled}
         >
           {children}
         </ScrollView>

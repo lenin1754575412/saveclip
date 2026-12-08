@@ -35,20 +35,22 @@ const MIME: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', pn
 const nameOf = (uri) => decodeURIComponent(uri).split('/').pop() ?? '';
 const extOf = (name) => name.split('.').pop()?.toLowerCase() ?? '';
 
-/** Pide al usuario que elija la carpeta .Statuses. Devuelve su URI, o null si cancela. */
+/** Pide al usuario que elija la carpeta de estados. Devuelve su URI, o null si cancela. */
 export async function pickStatusFolder(variant: StatusVariant = 'whatsapp') {
   const initial = SAF.getUriForDirectoryInRoot(VARIANTS[variant].path);
   const result = await SAF.requestDirectoryPermissionsAsync(initial);
   if (!result.granted) return null;
-  if (!decodeURIComponent(result.directoryUri).includes('.Statuses')) {
-    throw new AppError('INVALID_URL', 'Elige la carpeta llamada ".Statuses".');
-  }
   return result.directoryUri;
 }
 
-/** Lista imágenes y videos de la carpeta. Lanza si el permiso fue revocado. */
+/** Lista imágenes y videos de la carpeta o de una subcarpeta Statuses. */
 export async function listStatuses(dirUri: string): Promise<StatusItem[]> {
-  const uris = await SAF.readDirectoryAsync(dirUri);
+  const children = await SAF.readDirectoryAsync(dirUri);
+  const statusesFolder = children.find((uri) => {
+    const name = nameOf(uri).toLowerCase().replace(/^\./, '');
+    return name === 'statuses';
+  });
+  const uris = statusesFolder ? await SAF.readDirectoryAsync(statusesFolder) : children;
   return uris
     .map((uri): StatusItem | null => {
       const name = nameOf(uri);

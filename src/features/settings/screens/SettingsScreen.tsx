@@ -11,6 +11,7 @@ import { Button, Card, Chip, Header, Screen, Text, showToast } from '@/shared/co
 import { useTheme } from '@/shared/theme';
 import { formatBytes } from '@/shared/utils/format';
 
+import { EngineStatus } from '../components/EngineStatus';
 import { useSettingsStore } from '../store/settings.store';
 
 const THEMES = [
@@ -136,6 +137,8 @@ export function SettingsScreen() {
         <Row title="Almacenamiento">
           <Button label="Limpiar caché (descargas incompletas)" variant="outlined" onPress={clearCache} />
         </Row>
+
+        <EngineStatus mock={env.provider === 'mock'} />
 
         <Row title="Aviso legal">
           <Text variant="caption" tone="muted">

@@ -36,7 +36,7 @@ export const es = {
     mediaLink: 'Enlace multimedia',
     paste: 'Pegar',
     analyze: 'Analizar y Descargar',
-    compat: 'Compatibilidad instantánea',
+    compat: 'Redes sociales',
     seeAll: 'Ver todo',
   },
   whatsapp: {

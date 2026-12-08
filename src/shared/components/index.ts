@@ -12,4 +12,5 @@ export { ScreenPlaceholder } from './ScreenPlaceholder';
 export { SearchInput } from './SearchInput';
 export { SectionLabel } from './SectionLabel';
 export { Text } from './Text';
+export { VideoFrameThumbnail } from './VideoFrameThumbnail';
 export { showToast, ToastHost } from './Toast';

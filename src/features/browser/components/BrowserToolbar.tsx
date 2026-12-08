@@ -4,8 +4,19 @@ import { Icon, IconButton, Text } from '@/shared/components';
 
 const hostOf = (url) => /^https?:\/\/([^/?#]+)/i.exec(url ?? '')?.[1] ?? '';
 
-/** Barra superior del navegador: atrás, adelante, recargar, cerrar, dominio con candado y progreso. */
-export function BrowserToolbar({ url, loading, progress, canGoBack, canGoForward, onBack, onForward, onReload, onClose }) {
+/** Barra superior del navegador: atrás, adelante, inicio, recargar, cerrar, dominio y progreso. */
+export function BrowserToolbar({
+  url,
+  loading,
+  progress,
+  canGoBack,
+  canGoForward,
+  onBack,
+  onForward,
+  onReload,
+  onHome,
+  onClose,
+}) {
   const secure = /^https:/i.test(url ?? '');
   return (
     <View className="border-b border-outline bg-surface dark:border-outline-dark dark:bg-surface-dark">
@@ -19,6 +30,7 @@ export function BrowserToolbar({ url, loading, progress, canGoBack, canGoForward
           </Text>
         </View>
         <IconButton icon="refresh" tone="ghost" size={44} accessibilityLabel="Recargar" onPress={onReload} />
+        <IconButton icon="home" tone="ghost" size={44} accessibilityLabel="Inicio" onPress={onHome} />
         <IconButton icon="close" tone="ghost" size={44} accessibilityLabel="Cerrar navegador" onPress={onClose} />
       </View>
       <View className="h-0.5 bg-transparent">

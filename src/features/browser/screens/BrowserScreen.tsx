@@ -95,6 +95,7 @@ function Browser({ platform }: { platform: PlatformConfig }) {
         onBack={() => webRef.current?.goBack()}
         onForward={() => webRef.current?.goForward()}
         onReload={() => webRef.current?.reload()}
+        onHome={() => router.replace('/explore')}
         onClose={() => router.back()}
       />
 

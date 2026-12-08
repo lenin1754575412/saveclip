@@ -2,7 +2,7 @@ import { Text as RNText, View } from 'react-native';
 
 import { Card } from '@/shared/components';
 
-/** Indica qué motor está activo: simulado (demo) o tu backend real. */
+/** Indica qué motor está activo: simulado (demo) o backend real. */
 export function EngineStatus({ mock }) {
   return (
     <Card className="flex-row items-center justify-between rounded-2xl px-4 py-3">

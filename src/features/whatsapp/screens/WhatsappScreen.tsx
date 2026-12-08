@@ -24,7 +24,7 @@ export function WhatsappScreen() {
 }
 
 function StatusesContent() {
-  const { phase, files, revoked, busyId, reload, grant, save, share } = useStatuses();
+  const { phase, files, revoked, variant, busyId, reload, grant, save, share } = useStatuses();
   const [tab, setTab] = useState<'image' | 'video'>('image');
   const [preview, setPreview] = useState<StatusItem | null>(null);
   const visible = useMemo(() => files.filter((f) => f.type === tab), [files, tab]);
@@ -37,7 +37,22 @@ function StatusesContent() {
         right={phase === 'ready' ? <IconButton icon="refresh" tone="ghost" accessibilityLabel="Actualizar" onPress={reload} /> : null}
       />
 
-      {phase === 'needs-access' ? <StatusExplainer revoked={revoked} onGrant={grant} /> : null}
+      <View className="mb-4 flex-row gap-2">
+        <Chip
+          label="WhatsApp"
+          selected={variant === 'whatsapp'}
+          onPress={() => grant('whatsapp')}
+          className="flex-1"
+        />
+        <Chip
+          label="WhatsApp Business"
+          selected={variant === 'business'}
+          onPress={() => grant('business')}
+          className="flex-1"
+        />
+      </View>
+
+      {phase === 'needs-access' ? <StatusExplainer revoked={revoked} onGrant={() => grant(variant)} /> : null}
       {phase === 'loading' ? <ActivityIndicator className="mt-10" color="#FF4757" /> : null}
 
       {phase === 'ready' ? (
@@ -47,11 +62,18 @@ function StatusesContent() {
             <Chip label="Videos" selected={tab === 'video'} onPress={() => setTab('video')} />
           </View>
           {visible.length === 0 ? (
-            <EmptyState icon="hourglass-empty" title="Aún no hay estados vistos" description="Mira un estado en WhatsApp y vuelve aquí: aparecerá en esta lista." />
+            <EmptyState
+              icon="hourglass-empty"
+              title="Aún no hay estados vistos"
+              description="Al volver de WhatsApp, la lista se actualiza. Si no aparecen, toca actualizar y comprueba que elegiste la carpeta que contiene los archivos."
+            />
           ) : (
             <View className="flex-row flex-wrap gap-[2%]">
               {visible.map((item) => (
-                <View key={item.id} className="mb-[2%] w-[32%]">
+                <View
+                  key={item.id}
+                  className={tab === 'video' ? 'mb-[2%] w-[49%]' : 'mb-[2%] w-[32%]'}
+                >
                   <StatusTile item={item} onPress={setPreview} />
                 </View>
               ))}

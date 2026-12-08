@@ -10,7 +10,7 @@ interface WhatsappStore {
   clearAccess: () => void;
 }
 
-/** Recuerda la carpeta .Statuses que el usuario autorizó (URI de Storage Access Framework). */
+/** Recuerda la carpeta de estados que el usuario autorizó (URI de Storage Access Framework). */
 export const useWhatsappStore = create<WhatsappStore>()(
   persist(
     (set) => ({

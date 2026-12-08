@@ -1,5 +1,6 @@
 import { useFocusEffect } from 'expo-router';
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
+import { AppState } from 'react-native';
 
 import { toAppError, userMessage } from '@/core/api/errors';
 import { useSettingsStore } from '@/features/settings/store/settings.store';
@@ -19,6 +20,7 @@ type StatusState = { phase: StatusPhase; files: StatusItem[]; revoked: boolean }
  */
 export function useStatuses() {
   const dirUri = useWhatsappStore((s) => s.dirUri);
+  const variant = useWhatsappStore((s) => s.variant);
   const setAccess = useWhatsappStore((s) => s.setAccess);
   const clearAccess = useWhatsappStore((s) => s.clearAccess);
   const albumName = useSettingsStore((s) => s.albumName);
@@ -48,6 +50,13 @@ export function useStatuses() {
       load();
     }, [load]),
   );
+
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (nextState) => {
+      if (nextState === 'active') load();
+    });
+    return () => subscription.remove();
+  }, [load]);
 
   const grant = useCallback(
     async (variant: StatusVariant) => {
@@ -84,5 +93,5 @@ export function useStatuses() {
     }
   }, []);
 
-  return { ...state, busyId, reload: load, grant, save, share };
+  return { ...state, variant, busyId, reload: load, grant, save, share };
 }
