@@ -22,12 +22,13 @@ pnpm expo start -c --go
 
 ## Dos modos
 
-| Modo | Cómo | Qué hace |
-|---|---|---|
-| **Simulado** (por defecto) | `EXPO_PUBLIC_PROVIDER=mock` | Ofrece 360p a 4K y descarga un video de prueba real. Sirve para probar cola, progreso, pausa, galería e historial sin servidor. |
-| **Real** | `EXPO_PUBLIC_PROVIDER=real` + `EXPO_PUBLIC_RESOLVER_URL=...` | Usa tu backend (`/backend`, yt-dlp + ffmpeg). Ver `docs/BACKEND.md`. |
+| Modo                       | Cómo                                                         | Qué hace                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------- |
+| **Simulado** (por defecto) | `EXPO_PUBLIC_PROVIDER=mock`                                  | Ofrece 360p a 4K y descarga un video de prueba real. Sirve para probar cola, progreso, pausa, galería e historial sin servidor. |
+| **Real**                   | `EXPO_PUBLIC_PROVIDER=real` + `EXPO_PUBLIC_RESOLVER_URL=...` | Usa tu backend (`/backend`, yt-dlp + ffmpeg). Ver `docs/BACKEND.md`.                                                            |
 
 ## Limitaciones de Expo Go
+
 - En Android, Expo Go no permite solicitar acceso completo a fotos/videos con `expo-media-library`; no es posible validar el permiso ni el guardado en galería desde Expo Go. La app muestra este límite en pantalla.
 - Para probar permisos, guardado y el acceso a Ajustes, usa un **development build** de SaveClip. Como este repo ya incluye `android/`, sincroniza primero la configuración del plugin y luego configura EAS y crea el APK:
 
@@ -39,12 +40,13 @@ pnpm dlx eas-cli build --profile development --platform android
 ```
 
 Instala el APK generado y ejecuta `pnpm expo start --dev-client` para conectarte. Expo CLI/EAS no requieren instalar ni abrir Android Studio. El perfil está definido en `eas.json`; el plugin declara solo el permiso de video y la pantalla de Ajustes de SaveClip permite administrarlo.
+
 - Las descargas viven mientras la app está abierta. Si se cierra, quedan **pausadas** y se reanudan al abrirla.
 
 ## Estructura
 
 ```
-app/                         # rutas expo-router (delgadas): cada carpeta = una ruta con index.js
+app/                         # rutas expo-router (delgadas): cada carpeta = una ruta con index.ts(x)
 src/
   core/
     api/         errors, retry (backoff), rateLimiter, httpClient (axios)
@@ -64,11 +66,21 @@ backend/         servidor de referencia (Node sin dependencias) + Dockerfile
 docs/BACKEND.md  contrato, seguridad y tablas futuras
 ```
 
+## Convenciones
+
+- Las rutas de `app/` delegan en pantallas de `src/features/`; la lógica de una función vive junto a esa feature.
+- Usa `core/` para servicios transversales y `shared/` solo para UI y utilidades reutilizadas.
+- Componentes React van en `.tsx`; lógica y servicios sin JSX, en `.ts`.
+- Centraliza límites y configuración en `src/core/config/`; usa `AppError` para errores de aplicación.
+- Coloca pruebas junto al módulo, en `__tests__/`, con nombres `*.test.ts`.
+
 ## Pruebas
+
 - App: `pnpm test` (jest). Cubre allowlist, sanitizado de nombres, calidades, cadena de resolvers, reintentos, límite de peticiones, política de cola y reglas del historial.
-- Backend: `cd backend && npm test` (usa yt-dlp y ffmpeg simulados).
+- Backend: `cd backend && npm install && npm test` (usa yt-dlp y ffmpeg simulados).
 
 ## Checklist de pruebas manuales (en el teléfono)
+
 1. **Permiso**: primera descarga → aparece la pantalla explicativa → permitir. Probar denegar y "no volver a preguntar" (debe ofrecer abrir Ajustes).
 2. **Calidades**: pegar un enlace de YouTube → ver 360p…4K → elegir una → ver progreso real y que quede en el álbum "SaveClip".
 3. **Cola**: lanzar 4 descargas → solo 2 corren a la vez; pausar, reanudar, cancelar.

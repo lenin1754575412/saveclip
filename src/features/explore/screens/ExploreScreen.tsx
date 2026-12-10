@@ -1,0 +1,160 @@
+import { useRouter } from 'expo-router';
+import { LinearGradient } from 'expo-linear-gradient';
+import { StatusBar } from 'expo-status-bar';
+import {
+  ImageBackground,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text as RNText,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+
+import { ActiveDownloadCard, DownloadFlowModals, useDownloadFlow, useQueueStore } from '@/features/downloads';
+import { RecentCard, useHistoryStore } from '@/features/history';
+import { Icon, Screen } from '@/shared/components';
+import { useSettingsStore } from '@/features/settings/store/settings.store';
+import { useTheme } from '@/shared/theme';
+
+import { AppHeader } from '../components/AppHeader';
+import { CompatChips, HomeActions } from '../components/CompatChips';
+import { LinkInputCard } from '../components/LinkInputCard';
+
+/** Inicio: navegación social, buscador de enlaces, cola y descargas recientes. */
+export function ExploreScreen() {
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { colors } = useTheme();
+  const queue = useQueueStore((s) => s.items);
+  const entries = useHistoryStore((s) => s.entries);
+  const recentDownloadsView = useSettingsStore((s) => s.recentDownloadsView);
+  const setRecentDownloadsView = useSettingsStore((s) => s.setRecentDownloadsView);
+  const recent = entries.filter((e) => e.status === 'completed').slice(0, 10);
+  const { begin, modalProps } = useDownloadFlow();
+  const recentCards = (
+    <View className={recentDownloadsView === 'grid' ? 'flex-row flex-wrap justify-between' : 'gap-3'}>
+      {recent.map((entry) => (
+        <View
+          key={entry.id}
+          className={recentDownloadsView === 'grid' ? 'mb-4 w-[49%]' : 'w-full'}
+        >
+          <RecentCard
+            entry={entry}
+            view={recentDownloadsView}
+            onPress={(e) => router.push(`/player/${e.id}`)}
+          />
+        </View>
+      ))}
+    </View>
+  );
+
+  return (
+    <View className="flex-1 bg-background dark:bg-background-dark">
+      <StatusBar style="light" />
+      <ImageBackground
+        pointerEvents="none"
+        source={require('../../../../assets/home-banner.jpg')}
+        resizeMode="cover"
+        style={StyleSheet.absoluteFill}
+      >
+        <LinearGradient
+          colors={['rgba(0,0,0,0.34)', 'rgba(0,0,0,0.12)', 'transparent']}
+          locations={[0, 0.5, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+        <LinearGradient
+          colors={['transparent', 'transparent', colors.background]}
+          locations={[0, 0.72, 1]}
+          style={StyleSheet.absoluteFill}
+        />
+      </ImageBackground>
+
+      <Screen
+        scroll
+        nestedScrollEnabled
+        padded={false}
+        transparent
+        edges={[]}
+        contentClassName="pb-8"
+      >
+        <View style={{ paddingTop: insets.top }} className="gap-2">
+          <View className="px-5">
+            <View className="items-end">
+              <HomeActions />
+            </View>
+          </View>
+          <AppHeader>
+            <LinkInputCard onSubmit={({ url, platform }) => begin({ url, platform })} />
+            <CompatChips />
+          </AppHeader>
+          {recent.length > 0 ? <View style={{ height: 240 }} /> : null}
+
+          <View className="gap-4 px-5">
+            {queue.map((item, index) => (
+              <ActiveDownloadCard key={item.id} item={item} position={index + 1} total={queue.length} />
+            ))}
+
+            {recent.length > 0 ? (
+              <View className="gap-3 mt-40">
+                <View className="flex-row items-center justify-between">
+                  <RNText className="font-label-bold text-[11px] uppercase tracking-widest text-white">
+                    Descargas recientes
+                  </RNText>
+                  <View className="flex-row items-center gap-1">
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Vista de lista"
+                      onPress={() => setRecentDownloadsView('list')}
+                      className="h-9 w-9 items-center justify-center active:opacity-70"
+                    >
+                      <Icon
+                        name="view-list"
+                        size={22}
+                        color={recentDownloadsView === 'list' ? '#FF4757' : '#FFFFFF'}
+                      />
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel="Vista de cuadrícula"
+                      onPress={() => setRecentDownloadsView('grid')}
+                      className="h-9 w-9 items-center justify-center active:opacity-70"
+                    >
+                      <Icon
+                        name="grid-view"
+                        size={20}
+                        color={recentDownloadsView === 'grid' ? '#FF4757' : '#FFFFFF'}
+                      />
+                    </Pressable>
+                    <Pressable
+                      accessibilityRole="link"
+                      accessibilityLabel="Ver todo"
+                      onPress={() => router.push('/downloads')}
+                      className="min-h-[44px] justify-center pl-1 active:opacity-70"
+                    >
+                      <RNText className="font-label-bold text-xs text-white">Ver todo →</RNText>
+                    </Pressable>
+                  </View>
+                </View>
+                {recent.length > 6 ? (
+                  <ScrollView
+                    nestedScrollEnabled
+                    showsVerticalScrollIndicator
+                    accessibilityLabel="Historial de descargas recientes"
+                    style={{ height: recentDownloadsView === 'grid' ? 560 : 510 }}
+                  >
+                    {recentCards}
+                  </ScrollView>
+                ) : (
+                  recentCards
+                )}
+              </View>
+            ) : null}
+          </View>
+        </View>
+
+        <DownloadFlowModals {...modalProps} />
+      </Screen>
+    </View>
+  );
+}
