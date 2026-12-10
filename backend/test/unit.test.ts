@@ -4,7 +4,7 @@ import { test } from 'node:test';
 import { isSafeMediaUrl, validatePageUrl } from '../src/allowlist.ts';
 import { mapYtdlpError } from '../src/errors.ts';
 import { buildAudioFfmpegArgs, buildFfmpegArgs } from '../src/stream.ts';
-import { buildResolveResponse, selectAudioStream } from '../src/formats.ts';
+import { buildResolveResponse, selectAudioStream, selectStreams } from '../src/formats.ts';
 import { signToken, verifyToken } from '../src/token.ts';
 
 test('allowlist: acepta las 4 plataformas y normaliza', () => {
@@ -58,6 +58,49 @@ test('errores de yt-dlp se clasifican bien', () => {
   assert.equal(mapYtdlpError('HTTP Error 429: Too Many Requests').code, 'RATE_LIMITED');
   assert.equal(mapYtdlpError('This video is DRM protected').code, 'DRM_PROTECTED');
   assert.equal(mapYtdlpError('algo raro').code, 'RESOLVER_DOWN');
+});
+
+test('formats: usa una pista progresiva solo cuando conserva bitrate y códecs preferidos', () => {
+  const info = {
+    formats: [
+      {
+        url: 'https://cdn.example/progressive',
+        protocol: 'https',
+        vcodec: 'avc1',
+        acodec: 'mp4a',
+        format_note: 'original',
+        height: 720,
+        vbr: 4000,
+        abr: 192,
+      },
+      {
+        url: 'https://cdn.example/video',
+        protocol: 'https',
+        vcodec: 'avc1',
+        acodec: 'none',
+        height: 720,
+        vbr: 4000,
+      },
+      {
+        url: 'https://cdn.example/audio',
+        protocol: 'https',
+        vcodec: 'none',
+        acodec: 'mp4a',
+        format_note: 'original',
+        abr: 192,
+      },
+    ],
+  };
+
+  const selection = selectStreams(info, 720);
+  assert.equal(selection?.video.url, 'https://cdn.example/progressive');
+  assert.equal(selection?.audio, null);
+  assert.equal(selection?.progressive, true);
+
+  info.formats[0]!.vbr = 3900;
+  const maxQualitySelection = selectStreams(info, 720);
+  assert.equal(maxQualitySelection?.video.url, 'https://cdn.example/video');
+  assert.equal(maxQualitySelection?.audio?.url, 'https://cdn.example/audio');
 });
 
 test('ffmpeg: restringe protocolos, limita tamaño y filtra cabeceras', () => {

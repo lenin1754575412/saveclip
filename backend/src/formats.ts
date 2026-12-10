@@ -80,6 +80,25 @@ export function selectStreams(info: YtdlpInfo, height: number): StreamSelection 
     .filter(isAudioOnly)
     .sort((a, b) => audioRank(a) - audioRank(b) || bitrate(b) - bitrate(a));
 
+  const progressiveWithAudio = progressive[0];
+  const bestVideo = videoOnly[0];
+  const bestAudio = audios[0];
+  if (
+    progressiveWithAudio &&
+    bestVideo &&
+    bestAudio &&
+    progressiveWithAudio.vbr !== undefined &&
+    progressiveWithAudio.abr !== undefined &&
+    bestVideo.vbr !== undefined &&
+    bestAudio.abr !== undefined &&
+    progressiveWithAudio.vbr >= bestVideo.vbr &&
+    progressiveWithAudio.abr >= bestAudio.abr &&
+    videoRank(progressiveWithAudio) <= videoRank(bestVideo) &&
+    audioRank(progressiveWithAudio) <= audioRank(bestAudio)
+  ) {
+    return { video: progressiveWithAudio, audio: null, progressive: true };
+  }
+
   if (videoOnly[0] && audios[0])
     return { video: videoOnly[0], audio: audios[0], progressive: false };
   if (progressive[0]) return { video: progressive[0], audio: null, progressive: true };
