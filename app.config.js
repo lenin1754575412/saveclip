@@ -9,7 +9,7 @@ module.exports = ({ config }) => ({
   userInterfaceStyle: 'automatic',
   android: {
     package: 'com.saveclip.app',
-    // Solo los permisos de galería que añade el plugin de expo-media-library. Nada más.
+    // Solo los permisos de medios que añade el plugin de expo-media-library. Nada más.
     permissions: [],
   },
   ios: {
@@ -19,14 +19,15 @@ module.exports = ({ config }) => ({
   },
   plugins: [
     'expo-router',
+    './plugins/withShortCmakePath',
     [
       'expo-media-library',
       {
         photosPermission:
-          'SaveClip necesita acceso a tu galería para encontrar sus videos guardados.',
-        savePhotosPermission: 'SaveClip guarda en tu galería los videos que descargas.',
+          'SaveClip necesita acceso a tu galería para encontrar tus medios guardados.',
+        savePhotosPermission: 'SaveClip guarda los medios que descargas en tu galería.',
         isAccessMediaLocationEnabled: false,
-        granularPermissions: ['video'],
+        granularPermissions: ['video', 'audio'],
       },
     ],
   ],
