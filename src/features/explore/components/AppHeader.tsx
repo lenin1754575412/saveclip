@@ -8,7 +8,7 @@ export function AppHeader({ children }: { children: ReactNode }) {
       style={{ minHeight: 220, paddingHorizontal: 20, paddingBottom: 10 }}
       className="justify-end"
     >
-      <View className="items-center gap-5">
+      <View className="items-center gap-4">
         <RNText className="font-headline-bold text-3xl text-white">SaveClip</RNText>
         {children}
       </View>
