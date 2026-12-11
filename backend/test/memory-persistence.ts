@@ -8,6 +8,9 @@ import type {
   LoginUser,
   MediaPlatform,
   Persistence,
+  TikTokConnection,
+  TikTokDataExport,
+  TikTokOAuthState,
 } from '../src/persistence.ts';
 
 export class MemoryPersistence implements Persistence {
@@ -30,6 +33,9 @@ export class MemoryPersistence implements Persistence {
       jobId: string;
     }
   >();
+  private readonly tiktokOAuthStates = new Map<string, TikTokOAuthState>();
+  private readonly tiktokConnections = new Map<string, TikTokConnection>();
+  private readonly tiktokDataExports = new Map<string, TikTokDataExport>();
   readonly providerErrors = new Map<string, number>();
 
   setRole(installationId: string, role: AccountRole) {
@@ -194,5 +200,51 @@ export class MemoryPersistence implements Persistence {
       state: status === 'COMPLETED' ? 'SUCCEEDED' : 'FAILED',
     });
     return true;
+  }
+
+  async createTikTokOAuthState(input: TikTokOAuthState) {
+    this.tiktokOAuthStates.set(input.stateHash, input);
+  }
+
+  async consumeTikTokOAuthState(stateHash: string, now: Date) {
+    const state = this.tiktokOAuthStates.get(stateHash);
+    this.tiktokOAuthStates.delete(stateHash);
+    if (!state || state.expiresAt <= now) return null;
+    return { userId: state.userId, deviceId: state.deviceId, expiresAt: state.expiresAt };
+  }
+
+  async cleanupTikTokOAuthStates(before: Date) {
+    for (const [hash, state] of this.tiktokOAuthStates) {
+      if (state.expiresAt < before) this.tiktokOAuthStates.delete(hash);
+    }
+  }
+
+  async upsertTikTokConnection(input: TikTokConnection) {
+    this.tiktokConnections.set(input.userId, input);
+  }
+
+  async getTikTokConnection(userId: string) {
+    return this.tiktokConnections.get(userId) ?? null;
+  }
+
+  async deleteTikTokConnection(userId: string) {
+    this.tiktokConnections.delete(userId);
+  }
+
+  async createTikTokDataExport(input: TikTokDataExport) {
+    this.tiktokDataExports.set(input.requestId, input);
+  }
+
+  async getTikTokDataExport(requestId: string, userId: string) {
+    const item = this.tiktokDataExports.get(requestId);
+    return item?.userId === userId ? item : null;
+  }
+
+  async getLatestTikTokDataExport(userId: string, deviceId: string) {
+    return (
+      [...this.tiktokDataExports.values()]
+        .filter((item) => item.userId === userId && item.deviceId === deviceId)
+        .sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime())[0] ?? null
+    );
   }
 }

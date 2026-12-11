@@ -89,3 +89,4 @@ docs/BACKEND.md  contrato, seguridad y tablas futuras
 6. **Errores**: modo avión (sin conexión), enlace privado, enlace no soportado → mensajes claros.
 7. **Navegador**: abrir TikTok/Instagram → el botón se activa en una página de video; probar un enlace `intent://` (debe bloquearse).
 8. **WhatsApp** (Android 10, 11 y 13+): ver un estado en WhatsApp → elegir carpeta `.Statuses` → guardar.
+9. **TikTok propio**: configura las credenciales aprobadas de Login Kit/Data Portability y el callback HTTPS en `backend/.env`; conecta la cuenta desde Cuenta, solicita la exportación, actualiza el estado hasta que TikTok la prepare y descarga una publicación listada. Solo se ofrecen publicaciones de la cuenta autorizada; no se resuelven enlaces de otras cuentas ni se quita la marca de agua.

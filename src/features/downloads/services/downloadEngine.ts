@@ -63,7 +63,7 @@ function errorCauseMessage(error: unknown): string | undefined {
 /* ------------------------------ API pública ------------------------------ */
 
 /** Valida y agrega una descarga a la cola. Lanza AppError si no es válida. */
-function enqueue({ pageUrl, info, format, albumName }) {
+function enqueue({ pageUrl, info, format, albumName, tiktokGrant = null }) {
   validateDownloadUrl(format.url, { allowHttpHosts: devHttpHosts() });
   if (!isMimeAllowed(format.mime)) throw new AppError('UNSUPPORTED_STREAM');
   if (format.sizeBytes && format.sizeBytes > LIMITS.maxFileBytes)
@@ -88,6 +88,7 @@ function enqueue({ pageUrl, info, format, albumName }) {
     ext: format.ext ?? extensionFromMime(format.mime),
     mode: format.mode ?? 'direct',
     sourceUrl: format.url,
+    tiktokGrant,
     albumName,
     status: 'queued',
     progress: 0,
@@ -337,6 +338,9 @@ async function run(id) {
       height: item.height,
       bitrate: item.bitrate,
       sizeBytes: item.sizeBytes,
+      ...(item.platform === 'tiktok'
+        ? { sourceUrl: item.sourceUrl, tiktokGrant: item.tiktokGrant }
+        : {}),
     });
     await preflight(item);
     const path = await download(item);

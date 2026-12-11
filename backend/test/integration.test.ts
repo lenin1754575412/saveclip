@@ -10,11 +10,13 @@ import type { SpawnOptions } from 'node:child_process';
 
 import { loadConfig } from '../src/config.ts';
 import { hashPassword } from '../src/password.ts';
+import { signTikTokDownloadGrant } from '../src/tiktok.ts';
 import { MemoryPersistence } from './memory-persistence.ts';
 
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url));
 const ytdlp = join(fixtures, 'fake-ytdlp.mjs');
 const ffmpeg = join(fixtures, 'fake-ffmpeg.mjs');
+const testSecret = 'test-secret-test-secret-test-secret-1234';
 chmodSync(ytdlp, 0o755);
 chmodSync(ffmpeg, 0o755);
 
@@ -44,7 +46,7 @@ const servers = [];
 async function start(overrides = {}) {
   const config = {
     ...loadConfig({
-      APP_SECRET: 'test-secret-test-secret-test-secret-1234',
+      APP_SECRET: testSecret,
       YTDLP_BIN: ytdlp,
       FFMPEG_BIN: ffmpeg,
       RATE_PER_MINUTE: '1000',
@@ -199,15 +201,58 @@ test('FREE: rechaza TikTok incluso si la URL es válida', async () => {
   assert.equal((await res.json()).error.code, 'PLAN_REQUIRED');
 });
 
-test('FREE: registra descargas sin URL y rechaza plataformas o calidades premium', async () => {
+test('FREE: requiere autorización TikTok y rechaza plataformas o calidades premium', async () => {
   const headers = { authorization, 'content-type': 'application/json' };
   const tiktok = await fetch(`${base}/downloads`, {
     method: 'POST',
     headers,
     body: JSON.stringify({ platform: 'tiktok', mediaType: 'video', height: 480 }),
   });
-  assert.equal(tiktok.status, 403);
-  assert.equal((await tiktok.json()).error.code, 'PLAN_REQUIRED');
+  assert.equal(tiktok.status, 401);
+  assert.equal((await tiktok.json()).error.code, 'UNAUTHORIZED');
+
+  const account = await store.authenticate(installationId);
+  const sourceUrl = 'https://v16-webapp-prime.tiktok.com/video/1?sig=temporary';
+  const grant = signTikTokDownloadGrant(
+    sourceUrl,
+    account.userId,
+    account.deviceId,
+    testSecret,
+    60,
+  );
+  const authorizedTikTok = await fetch(`${base}/downloads`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      platform: 'tiktok',
+      mediaType: 'video',
+      sourceUrl,
+      tiktokGrant: grant,
+    }),
+  });
+  assert.equal(authorizedTikTok.status, 201);
+  const registeredTikTok = await authorizedTikTok.json();
+  assert.equal(store.getDownload(registeredTikTok.downloadId)?.platform, 'TIKTOK');
+  assert.equal('sourceUrl' in (store.getDownload(registeredTikTok.downloadId) ?? {}), false);
+
+  const foreignGrant = signTikTokDownloadGrant(
+    sourceUrl,
+    account.userId,
+    '00000000-0000-4000-8000-000000000000',
+    testSecret,
+    60,
+  );
+  const unauthorizedTikTok = await fetch(`${base}/downloads`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      platform: 'tiktok',
+      mediaType: 'video',
+      sourceUrl,
+      tiktokGrant: foreignGrant,
+    }),
+  });
+  assert.equal(unauthorizedTikTok.status, 401);
 
   const highQuality = await fetch(`${base}/downloads`, {
     method: 'POST',
@@ -292,15 +337,11 @@ test('GET /download: invalida formatos premium si el rol volvió a FREE', async 
   });
 });
 
-test('POST /resolve (TikTok): un solo archivo con audio, por proxy por exigir cabeceras', async () => {
+test('POST /resolve: TikTok requiere una exportación oficial, no resolución directa', async () => {
   await asRole('PREMIUM', async () => {
-    const data = await (await post({ url: 'https://www.tiktok.com/@a/video/7300' })).json();
-    const videoFormats = data.formats.filter((f) => f.mediaType === 'video');
-    const audioFormats = data.formats.filter((f) => f.mediaType === 'audio');
-    assert.equal(videoFormats.length, 1);
-    assert.equal(videoFormats[0].quality, '1080p'); // 576x1024 vertical ≈ 1024 -> 1080 estándar
-    assert.equal(videoFormats[0].mode, 'proxy');
-    assert.equal(audioFormats.length, 6);
+    const response = await post({ url: 'https://www.tiktok.com/@a/video/7300' });
+    assert.equal(response.status, 404);
+    assert.equal((await response.json()).error.code, 'NOT_AVAILABLE');
   });
 });
 

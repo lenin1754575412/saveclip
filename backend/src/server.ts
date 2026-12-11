@@ -24,6 +24,13 @@ import type { Account, DevicePlatform, MediaPlatform, Persistence } from './pers
 import { streamAudio, streamMerged } from './stream.ts';
 import { signToken, verifyToken } from './token.ts';
 import { createInfoProvider } from './ytdlp.ts';
+import {
+  createTikTokPortability,
+  hashTikTokDownloadUrl,
+  isTikTokMediaUrl,
+  TIKTOK_APP_CALLBACK_URI,
+  verifyTikTokDownloadGrant,
+} from './tiktok.ts';
 import type { BackendConfig } from './types.ts';
 
 const SECURITY_HEADERS = {
@@ -123,6 +130,7 @@ function asObject(value: unknown): Record<string, unknown> {
 
 export function createApp(config: BackendConfig = loadConfig(), store: Persistence = persistence) {
   const getInfo = createInfoProvider(config);
+  const tiktok = createTikTokPortability(config, store);
   const limit = createRateLimiter(config, store);
   let activeStreams = 0;
 
@@ -220,6 +228,13 @@ export function createApp(config: BackendConfig = loadConfig(), store: Persisten
     const { url: pageUrl } = validatePageUrl(body.url);
     const platform = platformOf(hostOf(pageUrl));
     if (!platform) throw new ApiError('UNSUPPORTED_PLATFORM');
+    if (platform === 'tiktok') {
+      assertPlatformAllowed(account.role, platform);
+      throw new ApiError(
+        'NOT_AVAILABLE',
+        'Para descargar tus publicaciones, conecta tu cuenta y solicita una exportación oficial de TikTok.',
+      );
+    }
     assertPlatformAllowed(account.role, platform);
 
     const jobId = await store.createJob(account.deviceId);
@@ -260,9 +275,21 @@ export function createApp(config: BackendConfig = loadConfig(), store: Persisten
     const account = await requireAccount(req);
     await limit(account.deviceId, clientIp(req));
     if (!String(req.headers['content-type'] ?? '').includes('application/json')) throw new ApiError('INVALID_URL');
-    const body = asObject(await readJson(req));
+    const body = asObject(await readJson(req, 16 * 1024));
     const platform = parseMediaPlatform(body.platform);
-    assertPlatformAllowed(account.role, platform.toLowerCase());
+    if (platform === 'TIKTOK') {
+      if (!isTikTokMediaUrl(body.sourceUrl)) throw new ApiError('UNAUTHORIZED');
+      const grant = verifyTikTokDownloadGrant(body.tiktokGrant, config.appSecret);
+      if (
+        grant.uid !== account.userId ||
+        grant.did !== account.deviceId ||
+        grant.urlHash !== hashTikTokDownloadUrl(body.sourceUrl)
+      ) {
+        throw new ApiError('UNAUTHORIZED');
+      }
+    } else {
+      assertPlatformAllowed(account.role, platform.toLowerCase());
+    }
 
     const mediaType = body.mediaType === 'audio' ? 'audio' : 'video';
     const height =
@@ -320,6 +347,8 @@ export function createApp(config: BackendConfig = loadConfig(), store: Persisten
     const { url: pageUrl } = validatePageUrl(payload.u); // el token está firmado, pero se revalida igual
     const platform = platformOf(hostOf(pageUrl));
     if (!platform || payload.p !== platform) throw new ApiError('INVALID_TOKEN');
+    if (platform === 'tiktok')
+      throw new ApiError('NOT_AVAILABLE', 'TikTok solo admite descargas desde tu exportación oficial.');
     const account = await store.getAccount(payload.uid);
     if (!account) throw new ApiError('UNAUTHORIZED');
     isAccountActive({ ...account, deviceId: payload.did });
@@ -368,6 +397,70 @@ export function createApp(config: BackendConfig = loadConfig(), store: Persisten
     streamMerged(res, selection, { config, sizeEstimate: size, onFinish: () => (activeStreams -= 1) });
   }
 
+  async function handleTikTokOAuthStart(req: IncomingMessage, res: ServerResponse) {
+    const account = await requireAccount(req);
+    await limit(account.deviceId, clientIp(req));
+    const authorizationUrl = await tiktok.startAuthorization(account.userId, account.deviceId);
+    sendJson(res, 200, { authorizationUrl });
+  }
+
+  async function handleTikTokOAuthCallback(url: URL, res: ServerResponse) {
+    let status: 'connected' | 'error' = 'error';
+    try {
+      if (!url.searchParams.has('error')) {
+        await tiktok.completeAuthorization(url.searchParams.get('code'), url.searchParams.get('state'));
+        status = 'connected';
+      }
+    } catch (error) {
+      const code = error instanceof ApiError ? error.code : 'RESOLVER_DOWN';
+      console.warn('[tiktok] OAuth callback failed:', code);
+    }
+    res.writeHead(303, {
+      Location: `${TIKTOK_APP_CALLBACK_URI}?status=${status}`,
+      ...SECURITY_HEADERS,
+    });
+    res.end();
+  }
+
+  async function handleTikTokConnection(req: IncomingMessage, res: ServerResponse) {
+    const account = await requireAccount(req);
+    await limit(account.deviceId, clientIp(req));
+    sendJson(res, 200, await tiktok.connectionInfo(account.userId));
+  }
+
+  async function handleTikTokExportCreate(req: IncomingMessage, res: ServerResponse) {
+    const account = await requireAccount(req);
+    await limit(account.deviceId, clientIp(req));
+    sendJson(res, 201, await tiktok.requestExport(account.userId, account.deviceId));
+  }
+
+  async function handleTikTokExportStatus(
+    req: IncomingMessage,
+    res: ServerResponse,
+    requestId: string,
+  ) {
+    const account = await requireAccount(req);
+    await limit(account.deviceId, clientIp(req));
+    sendJson(res, 200, await tiktok.exportStatus(account.userId, requestId));
+  }
+
+  async function handleTikTokLatestExportStatus(req: IncomingMessage, res: ServerResponse) {
+    const account = await requireAccount(req);
+    await limit(account.deviceId, clientIp(req));
+    sendJson(res, 200, await tiktok.latestExportStatus(account.userId, account.deviceId));
+  }
+
+  async function handleTikTokExportVideos(
+    req: IncomingMessage,
+    res: ServerResponse,
+    requestId: string,
+  ) {
+    const account = await requireAccount(req);
+    await limit(account.deviceId, clientIp(req));
+    const videos = await tiktok.exportVideos(account.userId, account.deviceId, requestId);
+    sendJson(res, 200, { videos });
+  }
+
   const server = createServer(async (req, res) => {
     const started = Date.now();
     const url = new URL(req.url ?? '/', 'http://local');
@@ -380,6 +473,19 @@ export function createApp(config: BackendConfig = loadConfig(), store: Persisten
       if (req.method === 'POST' && url.pathname === '/auth/login') return await handleLogin(req, res);
       if (req.method === 'POST' && url.pathname === '/auth/logout') return await handleLogout(req, res);
       if (req.method === 'GET' && url.pathname === '/me') return await handleMe(req, res);
+      if (req.method === 'POST' && url.pathname === '/tiktok/oauth/start') return await handleTikTokOAuthStart(req, res);
+      if (req.method === 'GET' && url.pathname === '/tiktok/oauth/callback') return await handleTikTokOAuthCallback(url, res);
+      if (req.method === 'GET' && url.pathname === '/tiktok/connection') return await handleTikTokConnection(req, res);
+      if (req.method === 'POST' && url.pathname === '/tiktok/exports') return await handleTikTokExportCreate(req, res);
+      if (req.method === 'GET' && url.pathname === '/tiktok/exports/latest') return await handleTikTokLatestExportStatus(req, res);
+      const tiktokExportVideos = /^\/tiktok\/exports\/(\d+)\/videos$/.exec(url.pathname);
+      if (req.method === 'GET' && tiktokExportVideos) {
+        return await handleTikTokExportVideos(req, res, tiktokExportVideos[1]!);
+      }
+      const tiktokExportStatus = /^\/tiktok\/exports\/(\d+)$/.exec(url.pathname);
+      if (req.method === 'GET' && tiktokExportStatus) {
+        return await handleTikTokExportStatus(req, res, tiktokExportStatus[1]!);
+      }
       if (req.method === 'POST' && url.pathname === '/resolve') return await handleResolve(req, res);
       if (req.method === 'POST' && url.pathname === '/downloads') return await handleCreateDownload(req, res);
       const finishDownload = /^\/downloads\/([0-9a-f-]{36})$/i.exec(url.pathname);
@@ -400,6 +506,9 @@ export function createApp(config: BackendConfig = loadConfig(), store: Persisten
   const cleanupTimer = setInterval(() => {
     store.cleanupRateLimits(new Date(Date.now() - 24 * 60 * 60_000)).catch(() =>
       console.error('[database] no se pudo limpiar rate_limits'),
+    );
+    store.cleanupTikTokOAuthStates(new Date()).catch(() =>
+      console.error('[database] no se pudieron limpiar estados OAuth de TikTok'),
     );
   }, 60 * 60_000);
   cleanupTimer.unref();

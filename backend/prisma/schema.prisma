@@ -65,6 +65,9 @@ model User {
   createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
   devices      Device[]
   downloads    Download[]
+  tiktokConnection TikTokConnection?
+  tiktokOAuthStates TikTokOAuthState[]
+  tiktokDataExports TikTokDataExport[]
 
   @@index([role, status])
   @@map("users")
@@ -80,6 +83,8 @@ model Device {
   user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
   jobs          Job[]
   downloads     Download[]
+  tiktokOAuthStates TikTokOAuthState[]
+  tiktokDataExports TikTokDataExport[]
 
   @@index([userId, lastSeenAt])
   @@map("devices")
@@ -137,4 +142,42 @@ model ProviderLog {
 
   @@id([extractorVersion, errorCode, day])
   @@map("provider_logs")
+}
+
+model TikTokConnection {
+  userId                 String   @id @map("user_id") @db.Uuid
+  openId                 String   @map("open_id") @db.VarChar(128)
+  accessTokenEncrypted   String   @map("access_token_encrypted") @db.Text
+  refreshTokenEncrypted  String   @map("refresh_token_encrypted") @db.Text
+  scopes                 String   @db.Text
+  accessExpiresAt        DateTime @map("access_expires_at") @db.Timestamptz(3)
+  refreshExpiresAt       DateTime @map("refresh_expires_at") @db.Timestamptz(3)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tiktok_connections")
+}
+
+model TikTokOAuthState {
+  stateHash String   @id @map("state_hash") @db.Char(64)
+  userId    String   @map("user_id") @db.Uuid
+  deviceId  String   @map("device_id") @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("tiktok_oauth_states")
+}
+
+model TikTokDataExport {
+  requestId String   @id @map("request_id") @db.VarChar(32)
+  userId    String   @map("user_id") @db.Uuid
+  deviceId  String   @map("device_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("tiktok_data_exports")
 }

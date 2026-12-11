@@ -12,6 +12,7 @@ const STATUS = {
   DRM_PROTECTED: 422,
   RATE_LIMITED: 429,
   RESOLVER_DOWN: 502,
+  INVALID_RESPONSE: 502,
   TIMEOUT: 504,
 };
 
@@ -28,6 +29,7 @@ const MESSAGES = {
   DRM_PROTECTED: 'Contenido protegido con DRM.',
   RATE_LIMITED: 'Demasiadas solicitudes.',
   RESOLVER_DOWN: 'El extractor no pudo procesar el video ahora.',
+  INVALID_RESPONSE: 'TikTok devolvió una respuesta inválida.',
   TIMEOUT: 'Tiempo de espera agotado.',
 };
 

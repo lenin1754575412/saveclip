@@ -1,7 +1,7 @@
 # Backend de SaveClip
 
 La app funciona sola con el **motor simulado** (`EXPO_PUBLIC_PROVIDER=mock`). Para resolver y descargar
-contenido real, y administrar cuentas y permisos, usa este backend con PostgreSQL.
+contenido real, exportar publicaciones propias de TikTok y administrar cuentas y permisos, usa este backend con PostgreSQL.
 
 ## Por qué hace falta un servidor
 
@@ -21,6 +21,12 @@ App ──GET /download?t=<token firmado>──▶ Backend ──ffmpeg (video/a
 - `mode: "direct"`: el teléfono descarga del CDN (solo archivos con audio en CDN de `DIRECT_HOSTS`).
 - `mode: "proxy"`: el backend une y entrega en streaming. **No guarda nada en disco.** Es lo normal en YouTube.
   Consume ancho de banda del servidor: ver `docs` de hosting en la Parte 3.
+- TikTok no se resuelve desde enlaces del feed. La app usa OAuth y la Data Portability API para solicitar
+  una exportación de las publicaciones de la cuenta que autoriza; no sirve para descargar contenido de otras
+  cuentas. El backend extrae enlaces oficiales del ZIP y la app descarga directamente desde el CDN de TikTok.
+  Los enlaces son temporales y están ligados a un grant firmado por cuenta, dispositivo y URL; backend y logs
+  no guardan ni retransmiten el video. TikTok decide el formato de la exportación y no se garantiza que esté
+  libre de marca de agua.
 
 ## Contrato
 
@@ -72,6 +78,26 @@ Token firmado (HMAC-SHA256), válido 15 min. Responde video MP4 o audio MP3/M4A 
 No hay `Content-Length`: se envía `X-Estimated-Size` y la app calcula el progreso con el tamaño estimado.
 **No admite reanudación**: si se corta, la app reinicia esa descarga.
 
+### Exportación oficial de TikTok
+
+La integración requiere que Login Kit y el scope de Data Portability estén aprobados para la app de TikTok.
+Configura `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` y `TIKTOK_REDIRECT_URI` únicamente en `backend/.env`.
+El redirect URI debe ser HTTPS y coincidir exactamente con el registrado en TikTok; el backend redirige a
+`saveclip://tiktok/callback` después de completar o cancelar OAuth.
+
+- `POST /tiktok/oauth/start` → crea un estado OAuth de un solo uso y devuelve `authorizationUrl`.
+- `GET /tiktok/oauth/callback` → valida el estado, intercambia el código y cifra los tokens antes de guardarlos.
+- `GET /tiktok/connection` → indica si la cuenta está conectada y la integración configurada.
+- `POST /tiktok/exports` → solicita la categoría `video` de la exportación oficial.
+- `GET /tiktok/exports/latest` y `GET /tiktok/exports/:requestId` → consulta el estado de TikTok.
+- `GET /tiktok/exports/:requestId/videos` → solo cuando la exportación está lista, devuelve videos propios con
+  enlaces HTTPS de CDN permitidos y grants de descarga de corta duración.
+
+La interfaz de Cuenta permite conectar la cuenta, solicitar la exportación, actualizar su estado y descargar
+las publicaciones devueltas. El procesamiento es asíncrono y depende de la disponibilidad de TikTok. Los
+grants de descarga se requieren al registrar actividad TikTok; el registro almacena solo metadatos de
+actividad, nunca la URL ni el archivo. Desconectar la app desde los ajustes de TikTok revoca el consentimiento.
+
 ### Auditoría de actividad
 
 - `POST /downloads` inicia el registro de una descarga y crea también un `job`. Acepta `platform`,
@@ -88,7 +114,8 @@ nunca el archivo ni su URI.
 | Permiso | FREE | PREMIUM / ADMIN |
 |---|---|---|
 | YouTube, Instagram y Facebook | Sí | Sí |
-| TikTok y estados de WhatsApp | No | Sí |
+| TikTok (solo exportación oficial de publicaciones propias) | Sí | Sí |
+| Estados de WhatsApp | No | Sí |
 | Resolución de video | Hasta 480p | Todas las que ofrezca el extractor |
 | Audio | Hasta 192 kbps | Todas las que ofrezca el extractor |
 
@@ -120,6 +147,9 @@ Hay dos archivos `.env` distintos y ambos se ignoran en Git:
 
 - En la raíz del proyecto, `.env` configura la app Expo. Solo debe contener `EXPO_PUBLIC_PROVIDER` (`mock` o `real`) y `EXPO_PUBLIC_RESOLVER_URL`. Las variables `EXPO_PUBLIC_*` se incluyen en el bundle y no deben contener secretos.
 - En `backend/.env` se configura el servidor. `APP_SECRET` puede estar vacío en desarrollo (se genera uno temporal); en producción es obligatorio usar un secreto aleatorio de al menos 32 caracteres. `PUBLIC_URL` debe ser la dirección a la que el teléfono puede llegar, porque el backend la usa en los enlaces de descarga. El resto de variables tiene valores predeterminados.
+- Para TikTok, completa además las variables `TIKTOK_CLIENT_KEY`, `TIKTOK_CLIENT_SECRET` y
+  `TIKTOK_REDIRECT_URI` con los datos del portal de desarrolladores. No incluyas secretos en la app Expo ni
+  los compartas en el chat. La activación depende de la aprobación de TikTok para Login Kit/Data Portability.
 
 Desde PowerShell, en la raíz del proyecto, crea ambos archivos solo si aún no existen:
 

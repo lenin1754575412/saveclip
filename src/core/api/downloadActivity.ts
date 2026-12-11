@@ -10,6 +10,8 @@ type ActivityInput = {
   height: number | null;
   bitrate: number | null;
   sizeBytes: number | null;
+  sourceUrl?: string;
+  tiktokGrant?: string | null;
 };
 
 export async function beginDownloadActivity(input: ActivityInput) {

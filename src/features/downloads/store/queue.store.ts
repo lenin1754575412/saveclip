@@ -24,6 +24,7 @@ export interface QueueItem {
   ext: string;
   mode: 'direct' | 'proxy';
   sourceUrl: string;
+  tiktokGrant?: string | null;
   albumName: string;
   status: DownloadStatus;
   progress: number;
@@ -46,7 +47,7 @@ interface QueueStore {
  * Cola de descargas activas (queued | downloading | paused | saving), en orden FIFO.
  * Se persiste para poder reanudar tras cerrar la app. Item:
  * { id, pageUrl, platform, title, thumbnail, duration, quality, height, bitrate, sizeBytes, mime, ext,
- *   mode, sourceUrl, albumName, status, progress, speed, eta, tmpPath, resumeData, createdAt }
+ *   mode, sourceUrl, tiktokGrant, albumName, status, progress, speed, eta, tmpPath, resumeData, createdAt }
  */
 export const useQueueStore = create<QueueStore>()(
   persist(

@@ -18,6 +18,10 @@ export interface BackendConfig {
   tokenTtlSeconds: number;
   infoCacheSeconds: number;
   directHosts: string[];
+  tiktokClientKey: string;
+  tiktokClientSecret: string;
+  tiktokRedirectUri: string;
+  tiktokPortabilityScope: 'portability.postsandprofile.single' | 'portability.postsandprofile.ongoing';
 }
 
 export interface YtdlpFormat {

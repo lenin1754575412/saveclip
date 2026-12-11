@@ -172,6 +172,10 @@ test('audio: resuelve opciones MP3/M4A con tres bitrates desde una pista disponi
     infoCacheSeconds: 60,
     publicUrl: 'https://saveclip.example',
     directHosts: [],
+    tiktokClientKey: '',
+    tiktokClientSecret: '',
+    tiktokRedirectUri: '',
+    tiktokPortabilityScope: 'portability.postsandprofile.ongoing',
   };
   const result = buildResolveResponse(info, {
     pageUrl: 'https://www.youtube.com/watch?v=abc123',

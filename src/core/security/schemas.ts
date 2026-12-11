@@ -52,6 +52,70 @@ export const accountResponseSchema = z.object({
   }),
 });
 
+const tiktokMediaDomains = [
+  'tiktok.com',
+  'tiktokcdn.com',
+  'tiktokcdn-us.com',
+  'tiktokcdn-eu.com',
+  'tiktokcdn-in.com',
+  'byteoversea.com',
+  'ibytedtos.com',
+];
+
+const tiktokDownloadUrlSchema = z.string().url().max(8192).refine((value) => {
+  try {
+    const url = new URL(value);
+    return (
+      url.protocol === 'https:' &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      tiktokMediaDomains.some(
+        (domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`),
+      )
+    );
+  } catch {
+    return false;
+  }
+});
+
+function isTikTokAuthorizationUrl(value: string) {
+  try {
+    return new URL(value).origin === 'https://www.tiktok.com';
+  } catch {
+    return false;
+  }
+}
+
+export const tiktokConnectionSchema = z.object({
+  configured: z.boolean(),
+  connected: z.boolean(),
+  openId: z.string().optional(),
+  scopes: z.string().optional(),
+  expiresAt: z.string().datetime().optional(),
+});
+
+export const tiktokAuthorizationSchema = z.object({
+  authorizationUrl: z.string().url().refine(isTikTokAuthorizationUrl),
+});
+
+export const tiktokExportStatusSchema = z.object({
+  requestId: z.string().regex(/^\d{1,32}$/).nullable(),
+  status: z.enum(['pending', 'downloading', 'expired', 'cancelled']).nullable(),
+});
+
+export const tiktokVideosSchema = z.object({
+  videos: z.array(
+    z.object({
+      id: z.string().min(1).max(64),
+      title: z.string().min(1).max(200),
+      createdAt: z.string().nullable(),
+      downloadUrl: tiktokDownloadUrlSchema,
+      grant: z.string().min(1).max(4096),
+    }),
+  ).max(1000),
+});
+
 export function parseAccountResponse(data) {
   const parsed = accountResponseSchema.safeParse(data);
   if (!parsed.success) throw new AppError('INVALID_RESPONSE');

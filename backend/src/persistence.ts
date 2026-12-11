@@ -22,6 +22,30 @@ export type LoginUser = {
   passwordHash: string | null;
 };
 
+export type TikTokOAuthState = {
+  stateHash: string;
+  userId: string;
+  deviceId: string;
+  expiresAt: Date;
+};
+
+export type TikTokConnection = {
+  userId: string;
+  openId: string;
+  accessTokenEncrypted: string;
+  refreshTokenEncrypted: string;
+  scopes: string;
+  accessExpiresAt: Date;
+  refreshExpiresAt: Date;
+};
+
+export type TikTokDataExport = {
+  requestId: string;
+  userId: string;
+  deviceId: string;
+  createdAt: Date;
+};
+
 export type Persistence = {
   registerDevice(input: {
     installationId: string;
@@ -57,6 +81,15 @@ export type Persistence = {
     sizeBytes?: bigint | null;
     errorCode?: string | null;
   }): Promise<boolean>;
+  createTikTokOAuthState(input: TikTokOAuthState): Promise<void>;
+  consumeTikTokOAuthState(stateHash: string, now: Date): Promise<Omit<TikTokOAuthState, 'stateHash'> | null>;
+  cleanupTikTokOAuthStates(before: Date): Promise<void>;
+  upsertTikTokConnection(input: TikTokConnection): Promise<void>;
+  getTikTokConnection(userId: string): Promise<TikTokConnection | null>;
+  deleteTikTokConnection(userId: string): Promise<void>;
+  createTikTokDataExport(input: TikTokDataExport): Promise<void>;
+  getTikTokDataExport(requestId: string, userId: string): Promise<TikTokDataExport | null>;
+  getLatestTikTokDataExport(userId: string, deviceId: string): Promise<TikTokDataExport | null>;
 };
 
 const hashInstallationId = (installationId: string) =>
@@ -220,6 +253,62 @@ export function createPrismaPersistence(prisma: PrismaClient): Persistence {
         }),
       ]);
       return true;
+    },
+
+    async createTikTokOAuthState(input) {
+      await prisma.tikTokOAuthState.create({ data: input });
+    },
+
+    async consumeTikTokOAuthState(stateHash, now) {
+      return prisma.$transaction(async (tx) => {
+        const state = await tx.tikTokOAuthState.findUnique({ where: { stateHash } });
+        if (!state) return null;
+        await tx.tikTokOAuthState.delete({ where: { stateHash } });
+        if (state.expiresAt <= now) return null;
+        return { userId: state.userId, deviceId: state.deviceId, expiresAt: state.expiresAt };
+      });
+    },
+
+    async cleanupTikTokOAuthStates(before) {
+      await prisma.tikTokOAuthState.deleteMany({ where: { expiresAt: { lt: before } } });
+    },
+
+    async upsertTikTokConnection(input) {
+      await prisma.tikTokConnection.upsert({
+        where: { userId: input.userId },
+        create: input,
+        update: {
+          openId: input.openId,
+          accessTokenEncrypted: input.accessTokenEncrypted,
+          refreshTokenEncrypted: input.refreshTokenEncrypted,
+          scopes: input.scopes,
+          accessExpiresAt: input.accessExpiresAt,
+          refreshExpiresAt: input.refreshExpiresAt,
+        },
+      });
+    },
+
+    async getTikTokConnection(userId) {
+      return prisma.tikTokConnection.findUnique({ where: { userId } });
+    },
+
+    async deleteTikTokConnection(userId) {
+      await prisma.tikTokConnection.deleteMany({ where: { userId } });
+    },
+
+    async createTikTokDataExport(input) {
+      await prisma.tikTokDataExport.create({ data: input });
+    },
+
+    async getTikTokDataExport(requestId, userId) {
+      return prisma.tikTokDataExport.findFirst({ where: { requestId, userId } });
+    },
+
+    async getLatestTikTokDataExport(userId, deviceId) {
+      return prisma.tikTokDataExport.findFirst({
+        where: { userId, deviceId },
+        orderBy: { createdAt: 'desc' },
+      });
     },
   };
 }
