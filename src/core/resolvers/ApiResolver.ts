@@ -54,7 +54,8 @@ export function createApiResolver({
           return false;
         }
       });
-      if (formats.length === 0) throw new AppError('INVALID_RESPONSE');
+      if (formats.length === 0 && (result.lockedFormats?.length ?? 0) === 0)
+        throw new AppError('INVALID_RESPONSE');
       return { ...result, formats };
     },
   };

@@ -13,6 +13,7 @@ export const PLATFORMS = {
     domains: ['youtube.com', 'youtu.be'],
     navDomains: ['accounts.google.com', 'consent.google.com'],
     videoPage: /(?:youtube\.com\/(?:watch\?(?:[^#]*&)?v=|shorts\/|live\/)|youtu\.be\/[\w-]{6,})/i,
+    sniffer: true,
     color: '#FF0033',
     icon: 'smart-display',
   },
@@ -24,6 +25,7 @@ export const PLATFORMS = {
     navDomains: [],
     videoPage:
       /(?:facebook\.com\/(?:watch|reel\/|[^/?#]+\/videos\/|video\.php|share\/(?:v|r)\/|story\.php)|fb\.watch\/)/i,
+    sniffer: true,
     color: '#1877F2',
     icon: 'facebook',
   },
@@ -34,6 +36,7 @@ export const PLATFORMS = {
     domains: ['tiktok.com'],
     navDomains: [],
     videoPage: /(?:tiktok\.com\/(?:@[\w.-]+\/video\/\d+|v\/\d+|t\/\w+))/i,
+    sniffer: false,
     color: '#25F4EE',
     icon: 'music-video',
   },
@@ -44,6 +47,7 @@ export const PLATFORMS = {
     domains: ['instagram.com'],
     navDomains: [],
     videoPage: /instagram\.com\/(?:[\w.]+\/)?(?:p|reel|reels|tv)\/[\w-]+/i,
+    sniffer: true,
     color: '#E1306C',
     icon: 'photo-camera',
   },
@@ -54,6 +58,14 @@ export type PlatformConfig = (typeof PLATFORMS)[keyof typeof PLATFORMS];
 export const PLATFORM_LIST = Object.values(PLATFORMS);
 
 export const getPlatformById = (id) => PLATFORMS[id] ?? null;
+
+export const TIKTOK_SHARE_HOSTS = [
+  'tiktok.com',
+  'www.tiktok.com',
+  'vm.tiktok.com',
+  'vt.tiktok.com',
+  'm.tiktok.com',
+] as const;
 
 export function tiktokVideoUrlFromAppLink(input: unknown) {
   if (typeof input !== 'string') return null;

@@ -20,6 +20,13 @@ module.exports = ({ config }) => ({
   plugins: [
     'expo-router',
     'expo-secure-store',
+    [
+      'expo-share-intent',
+      {
+        androidIntentFilters: ['text/plain'],
+        disableIOS: true,
+      },
+    ],
     './plugins/withShortCmakePath',
     [
       'expo-media-library',

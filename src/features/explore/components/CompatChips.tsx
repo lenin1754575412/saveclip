@@ -3,8 +3,7 @@ import { useRouter } from 'expo-router';
 import { Alert, Pressable, View } from 'react-native';
 
 import { env } from '@/core/config/env';
-import { useAccountStore } from '@/features/account/account.store';
-import { Icon, showToast } from '@/shared/components';
+import { Icon } from '@/shared/components';
 
 /** Accesos directos al navegador interno de cada plataforma. */
 const ITEMS = [
@@ -54,8 +53,6 @@ export function HomeActions() {
 
 export function CompatChips() {
   const router = useRouter();
-  const role = useAccountStore((s) => s.role);
-  const accountStatus = useAccountStore((s) => s.status);
 
   return (
     <View className="h-12 items-center justify-center">
@@ -66,10 +63,6 @@ export function CompatChips() {
             accessibilityRole="button"
             accessibilityLabel={`Abrir ${item.label}`}
             onPress={() => {
-              if (item.platform === 'tiktok' && role === 'FREE' && accountStatus === 'ready') {
-                showToast('TikTok está disponible en el plan Premium', 'info');
-                return;
-              }
               router.push(`/browser/${item.platform}`);
             }}
             className="items-center justify-center active:opacity-70"

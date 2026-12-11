@@ -1,4 +1,5 @@
 import { useRouter } from 'expo-router';
+import { useCallback } from 'react';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -11,11 +12,17 @@ import {
 } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { ActiveDownloadCard, DownloadFlowModals, useDownloadFlow, useQueueStore } from '@/features/downloads';
+import {
+  ActiveDownloadCard,
+  DownloadFlowModals,
+  useDownloadFlow,
+  useQueueStore,
+} from '@/features/downloads';
 import { RecentCard, useHistoryStore } from '@/features/history';
-import { Icon, Screen } from '@/shared/components';
+import { Icon, Screen, showToast } from '@/shared/components';
 import { useSettingsStore } from '@/features/settings/store/settings.store';
 import { useTheme } from '@/shared/theme';
+import { getTikTokIncomingUrl, TIKTOK_LINK_INVALID_MESSAGE } from '@/core/security/incomingLink';
 
 import { AppHeader } from '../components/AppHeader';
 import { CompatChips, HomeActions } from '../components/CompatChips';
@@ -32,13 +39,28 @@ export function ExploreScreen() {
   const setRecentDownloadsView = useSettingsStore((s) => s.setRecentDownloadsView);
   const recent = entries.filter((e) => e.status === 'completed').slice(0, 10);
   const { begin, modalProps } = useDownloadFlow();
+  const submitLink = useCallback(
+    ({ url, platform }) => {
+      if (platform !== 'tiktok') {
+        begin({ url, platform });
+        return;
+      }
+
+      const safeUrl = getTikTokIncomingUrl(url);
+      if (safeUrl) {
+        router.push({ pathname: '/browser/[platform]', params: { platform, url: safeUrl } });
+      } else {
+        showToast(TIKTOK_LINK_INVALID_MESSAGE, 'error');
+      }
+    },
+    [begin, router],
+  );
   const recentCards = (
-    <View className={recentDownloadsView === 'grid' ? 'flex-row flex-wrap justify-between' : 'gap-3'}>
+    <View
+      className={recentDownloadsView === 'grid' ? 'flex-row flex-wrap justify-between' : 'gap-3'}
+    >
       {recent.map((entry) => (
-        <View
-          key={entry.id}
-          className={recentDownloadsView === 'grid' ? 'mb-4 w-[49%]' : 'w-full'}
-        >
+        <View key={entry.id} className={recentDownloadsView === 'grid' ? 'mb-4 w-[49%]' : 'w-full'}>
           <RecentCard
             entry={entry}
             view={recentDownloadsView}
@@ -78,14 +100,19 @@ export function ExploreScreen() {
             </View>
           </View>
           <AppHeader>
-            <LinkInputCard onSubmit={({ url, platform }) => begin({ url, platform })} />
+            <LinkInputCard onSubmit={submitLink} />
             <CompatChips />
           </AppHeader>
           {recent.length > 0 ? <View style={{ flex: 0.5 }} /> : null}
 
           <View style={{ flex: 1, minHeight: 0 }} className="gap-4 px-5">
             {queue.map((item, index) => (
-              <ActiveDownloadCard key={item.id} item={item} position={index + 1} total={queue.length} />
+              <ActiveDownloadCard
+                key={item.id}
+                item={item}
+                position={index + 1}
+                total={queue.length}
+              />
             ))}
 
             {recent.length > 0 ? (
