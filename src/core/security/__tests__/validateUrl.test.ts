@@ -1,5 +1,5 @@
 import { AppError } from '../../api/errors';
-import { PLATFORMS } from '../../config/platforms';
+import { PLATFORMS, tiktokVideoUrlFromAppLink } from '../../config/platforms';
 import { isNavigationAllowed } from '../webviewGuards';
 import { detectPlatform, parseUrl, validateDownloadUrl, validatePageUrl } from '../validateUrl';
 
@@ -75,6 +75,14 @@ describe('isNavigationAllowed', () => {
     expect(isNavigationAllowed('file:///sdcard/x', yt)).toBe(false);
     expect(isNavigationAllowed('http://m.youtube.com/', yt)).toBe(false);
   });
+  it('bloquea los deep links de la app de TikTok en el navegador web', () => {
+    expect(
+      isNavigationAllowed(
+        'snssdk1340://aweme/detail/7717305504799689998',
+        PLATFORMS.tiktok,
+      ),
+    ).toBe(false);
+  });
   it('en subrecursos permite https de CDNs pero nunca otros esquemas', () => {
     expect(isNavigationAllowed('https://i.ytimg.com/a.jpg', yt, { isTopFrame: false })).toBe(true);
     expect(isNavigationAllowed('intent://x', yt, { isTopFrame: false })).toBe(false);
@@ -89,5 +97,20 @@ describe('videoPage', () => {
     expect(PLATFORMS.instagram.videoPage.test('https://www.instagram.com/reel/Cx1/')).toBe(true);
     expect(PLATFORMS.instagram.videoPage.test('https://www.instagram.com/')).toBe(false);
     expect(PLATFORMS.facebook.videoPage.test('https://m.facebook.com/watch/?v=1')).toBe(true);
+  });
+});
+
+describe('tiktokVideoUrlFromAppLink', () => {
+  it('converts TikTok app detail links to a downloadable web video URL', () => {
+    const url = tiktokVideoUrlFromAppLink(
+      'snssdk1340://aweme/detail/7717305504799689998?refer=web',
+    );
+    expect(url).toBe('https://www.tiktok.com/@_/video/7717305504799689998');
+    expect(PLATFORMS.tiktok.videoPage.test(url!)).toBe(true);
+  });
+
+  it('rejects other schemes and non-video links', () => {
+    expect(tiktokVideoUrlFromAppLink('intent://aweme/detail/123')).toBeNull();
+    expect(tiktokVideoUrlFromAppLink('snssdk1340://aweme/home')).toBeNull();
   });
 });

@@ -3,6 +3,7 @@ import { hostMatches, hostOf, isSafeMediaUrl, platformOf } from './allowlist.ts'
 import { signToken } from './token.ts';
 import type {
   BackendConfig,
+  LockedResolveFormat,
   ResolveFormat,
   StreamSelection,
   YtdlpFormat,
@@ -20,7 +21,7 @@ import type {
  *    YouTube (≥720p llega separado) y en TikTok (exige cabeceras). Cuesta ancho de banda del servidor.
  */
 const STANDARD = [144, 240, 360, 480, 720, 1080, 1440, 2160, 4320];
-const AVAILABLE_VIDEO_HEIGHTS = new Set([360, 480, 720, 1080, 2160]);
+const AVAILABLE_VIDEO_HEIGHTS = new Set(STANDARD);
 const MIME: Record<string, string> = {
   mp4: 'video/mp4',
   webm: 'video/webm',
@@ -132,14 +133,32 @@ const qualityName = (h: number) =>
 /** Construye la respuesta de /resolve. */
 export function buildResolveResponse(
   info: YtdlpInfo,
-  { pageUrl, config, now = Date.now() }: { pageUrl: string; config: BackendConfig; now?: number },
+  {
+    pageUrl,
+    config,
+    userId,
+    deviceId,
+    maxVideoHeight = null,
+    maxAudioBitrate = null,
+    now = Date.now(),
+  }: {
+    pageUrl: string;
+    config: BackendConfig;
+    userId: string;
+    deviceId: string;
+    maxVideoHeight?: number | null;
+    maxAudioBitrate?: number | null;
+    now?: number;
+  },
 ) {
   const all = info.formats ?? [];
   if (all.length > 0 && all.every((f) => f.has_drm)) throw new ApiError('DRM_PROTECTED');
 
   const heights = availableHeights(info);
+  const platform = platformOf(hostOf(pageUrl)) ?? 'youtube';
 
   const formats: Omit<ResolveFormat, 'quality'>[] = [];
+  const lockedFormats: Omit<LockedResolveFormat, 'quality'>[] = [];
   for (const height of heights) {
     const sel = selectStreams(info, height);
     if (!sel) continue;
@@ -152,6 +171,10 @@ export function buildResolveResponse(
 
     const streams = sel.audio ? [sel.video, sel.audio] : [sel.video];
     const size = streams.reduce((sum, f) => sum + (sizeOf(f, info.duration) ?? 0), 0) || null;
+    if (maxVideoHeight !== null && height > maxVideoHeight) {
+      lockedFormats.push({ id: `h${height}`, mediaType: 'video', height, sizeBytes: size });
+      continue;
+    }
     if (direct) {
       const ext = sel.video.ext ?? 'mp4';
       formats.push({
@@ -167,7 +190,7 @@ export function buildResolveResponse(
       });
     } else {
       const token = signToken(
-        { u: pageUrl, h: height },
+        { u: pageUrl, uid: userId, did: deviceId, p: platform, h: height },
         config.appSecret,
         config.tokenTtlSeconds,
         now,
@@ -189,8 +212,30 @@ export function buildResolveResponse(
   if (audioStream) {
     for (const output of AUDIO_OUTPUTS) {
       for (const audioBitrate of AUDIO_BITRATES) {
+        const sizeBytes = info.duration
+          ? Math.round((audioBitrate * 1000 * info.duration) / 8)
+          : null;
+        if (maxAudioBitrate !== null && audioBitrate > maxAudioBitrate) {
+          lockedFormats.push({
+            id: `audio-${output.ext}-${audioBitrate}`,
+            mediaType: 'audio',
+            height: null,
+            bitrate: audioBitrate,
+            sizeBytes,
+            ext: output.ext,
+          });
+          continue;
+        }
         const token = signToken(
-          { u: pageUrl, mediaType: 'audio', ext: output.ext, bitrate: audioBitrate },
+          {
+            u: pageUrl,
+            uid: userId,
+            did: deviceId,
+            p: platform,
+            mediaType: 'audio',
+            ext: output.ext,
+            bitrate: audioBitrate,
+          },
           config.appSecret,
           config.tokenTtlSeconds,
           now,
@@ -200,9 +245,7 @@ export function buildResolveResponse(
           mediaType: 'audio',
           height: null,
           bitrate: audioBitrate,
-          sizeBytes: info.duration
-            ? Math.round((audioBitrate * 1000 * info.duration) / 8)
-            : null,
+          sizeBytes,
           mime: output.mime,
           ext: output.ext,
           hasAudio: true,
@@ -212,7 +255,7 @@ export function buildResolveResponse(
       }
     }
   }
-  if (formats.length === 0) throw new ApiError('NOT_AVAILABLE');
+  if (formats.length === 0 && lockedFormats.length === 0) throw new ApiError('NOT_AVAILABLE');
 
   const thumb =
     typeof info.thumbnail === 'string' && /^https:\/\//i.test(info.thumbnail)
@@ -220,7 +263,7 @@ export function buildResolveResponse(
       : null;
   return {
     id: String(info.id ?? 'video').slice(0, 120),
-    platform: platformOf(hostOf(pageUrl)) ?? 'youtube',
+    platform,
     title: String(info.title ?? 'Video').slice(0, 300),
     thumbnail: thumb,
     duration: Number.isFinite(info.duration) ? info.duration : null,
@@ -229,6 +272,13 @@ export function buildResolveResponse(
       quality:
         f.mediaType === 'audio'
           ? `${f.ext.toUpperCase()} · ${f.bitrate} kbps`
+          : qualityName(f.height!),
+    })),
+    lockedFormats: lockedFormats.map((f) => ({
+      ...f,
+      quality:
+        f.mediaType === 'audio'
+          ? `${f.ext!.toUpperCase()} · ${f.bitrate} kbps`
           : qualityName(f.height!),
     })),
   };

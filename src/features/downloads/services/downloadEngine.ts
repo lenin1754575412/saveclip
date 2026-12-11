@@ -2,6 +2,10 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Haptics from 'expo-haptics';
 
 import { AppError, toAppError } from '@/core/api/errors';
+import {
+  beginDownloadActivity,
+  finishDownloadActivityQuietly,
+} from '@/core/api/downloadActivity';
 import { withRetry } from '@/core/api/retry';
 import { ALLOWED_MIME_PREFIXES, LIMITS } from '@/core/config/limits';
 import { getMediaPermission } from '@/core/permissions';
@@ -59,7 +63,7 @@ function errorCauseMessage(error: unknown): string | undefined {
 /* ------------------------------ API pública ------------------------------ */
 
 /** Valida y agrega una descarga a la cola. Lanza AppError si no es válida. */
-function enqueue({ pageUrl, info, format, albumName }) {
+function enqueue({ pageUrl, info, format, albumName, tiktokGrant = null }) {
   validateDownloadUrl(format.url, { allowHttpHosts: devHttpHosts() });
   if (!isMimeAllowed(format.mime)) throw new AppError('UNSUPPORTED_STREAM');
   if (format.sizeBytes && format.sizeBytes > LIMITS.maxFileBytes)
@@ -78,11 +82,13 @@ function enqueue({ pageUrl, info, format, albumName }) {
     duration: info.duration ?? null,
     quality: format.quality ?? null,
     height: format.height ?? null,
+    bitrate: format.bitrate ?? null,
     sizeBytes: format.sizeBytes ?? null,
     mime: format.mime,
     ext: format.ext ?? extensionFromMime(format.mime),
     mode: format.mode ?? 'direct',
     sourceUrl: format.url,
+    tiktokGrant,
     albumName,
     status: 'queued',
     progress: 0,
@@ -324,18 +330,37 @@ async function run(id) {
   item = find(id);
   if (!item) return;
 
+  let activityId = null;
   try {
+    activityId = await beginDownloadActivity({
+      platform: item.platform,
+      mediaType: item.mediaType,
+      height: item.height,
+      bitrate: item.bitrate,
+      sizeBytes: item.sizeBytes,
+      ...(item.platform === 'tiktok'
+        ? { sourceUrl: item.sourceUrl, tiktokGrant: item.tiktokGrant }
+        : {}),
+    });
     await preflight(item);
     const path = await download(item);
 
     const intent = intents.get(id);
     if (intent === 'pause') {
       queue().update(id, { status: 'paused', speed: 0, eta: null });
+      await finishDownloadActivityQuietly(activityId, {
+        status: 'FAILED',
+        errorCode: 'CANCELLED',
+      });
       return;
     }
     if (intent === 'cancel') {
       await deleteQuiet(item.tmpPath);
       queue().remove(id);
+      await finishDownloadActivityQuietly(activityId, {
+        status: 'FAILED',
+        errorCode: 'CANCELLED',
+      });
       return;
     }
     if (intent === 'toolarge') throw new AppError('FILE_TOO_LARGE');
@@ -346,8 +371,13 @@ async function run(id) {
     if (size > LIMITS.maxFileBytes) throw new AppError('FILE_TOO_LARGE');
 
     await completeDownload(item, path, size);
+    await finishDownloadActivityQuietly(activityId, { status: 'COMPLETED', sizeBytes: size });
   } catch (error) {
     await recordFailedDownload(id, item, error);
+    await finishDownloadActivityQuietly(activityId, {
+      status: 'FAILED',
+      errorCode: toAppError(error).code,
+    });
   }
 }
 

@@ -3,12 +3,16 @@ const STATUS = {
   INVALID_URL: 400,
   UNSUPPORTED_PLATFORM: 400,
   INVALID_TOKEN: 401,
+  UNAUTHORIZED: 401,
+  ACCOUNT_SUSPENDED: 403,
+  PLAN_REQUIRED: 403,
   PRIVATE_CONTENT: 403,
   NOT_AVAILABLE: 404,
   PAYLOAD_TOO_LARGE: 413,
   DRM_PROTECTED: 422,
   RATE_LIMITED: 429,
   RESOLVER_DOWN: 502,
+  INVALID_RESPONSE: 502,
   TIMEOUT: 504,
 };
 
@@ -16,12 +20,16 @@ const MESSAGES = {
   INVALID_URL: 'Enlace inválido.',
   UNSUPPORTED_PLATFORM: 'Plataforma no soportada.',
   INVALID_TOKEN: 'Token inválido o vencido.',
+  UNAUTHORIZED: 'Registra el dispositivo para continuar.',
+  ACCOUNT_SUSPENDED: 'Esta cuenta está suspendida.',
+  PLAN_REQUIRED: 'Esta plataforma o calidad requiere el plan Premium.',
   PRIVATE_CONTENT: 'Contenido privado o que requiere iniciar sesión.',
   NOT_AVAILABLE: 'Video no disponible.',
   PAYLOAD_TOO_LARGE: 'Solicitud demasiado grande.',
   DRM_PROTECTED: 'Contenido protegido con DRM.',
   RATE_LIMITED: 'Demasiadas solicitudes.',
   RESOLVER_DOWN: 'El extractor no pudo procesar el video ahora.',
+  INVALID_RESPONSE: 'TikTok devolvió una respuesta inválida.',
   TIMEOUT: 'Tiempo de espera agotado.',
 };
 

@@ -79,6 +79,12 @@ export function buildAudioFfmpegArgs(
   if (!['mp3', 'm4a'].includes(ext) || ![128, 192, 320].includes(bitrate)) {
     throw new ApiError('NOT_AVAILABLE');
   }
+  const canCopyAudio =
+    audio.abr !== undefined &&
+    audio.abr <= bitrate &&
+    (ext === 'mp3'
+      ? audio.ext === 'mp3' && /^mp3/i.test(audio.acodec ?? '')
+      : ['m4a', 'mp4'].includes(audio.ext ?? '') && /^(mp4a|aac)/i.test(audio.acodec ?? ''));
   const args = [
     '-nostdin',
     '-hide_banner',
@@ -99,12 +105,10 @@ export function buildAudioFfmpegArgs(
     '0:a:0',
     '-vn',
     '-c:a',
-    ext === 'mp3' ? 'libmp3lame' : 'aac',
-    '-b:a',
-    `${bitrate}k`,
-    '-fs',
-    String(maxBytes),
+    canCopyAudio ? 'copy' : ext === 'mp3' ? 'libmp3lame' : 'aac',
   );
+  if (!canCopyAudio) args.push('-b:a', `${bitrate}k`);
+  args.push('-fs', String(maxBytes));
   if (ext === 'm4a') {
     args.push('-movflags', 'frag_keyframe+empty_moov+default_base_moof');
   }
@@ -135,6 +139,10 @@ function streamFfmpeg(
   });
   let started = false;
   let finished = false;
+  let stderr = '';
+  ff.stderr.on('data', (chunk) => {
+    stderr = `${stderr}${chunk.toString()}`.slice(-4096);
+  });
   const done = () => {
     if (finished) return;
     finished = true;
@@ -158,7 +166,11 @@ function streamFfmpeg(
     done();
   };
 
-  ff.once('error', () => fail(new ApiError('RESOLVER_DOWN', 'No se pudo ejecutar ffmpeg.')));
+  ff.once('error', (error) => {
+    if (process.env.NODE_ENV !== 'production')
+      console.error('[ffmpeg] no se pudo iniciar:', error.message);
+    fail(new ApiError('RESOLVER_DOWN', 'No se pudo ejecutar ffmpeg.'));
+  });
   ff.stdout.once('data', (first) => {
     started = true;
     res.writeHead(200, {
@@ -171,7 +183,19 @@ function streamFfmpeg(
     res.write(first);
     ff.stdout.pipe(res);
   });
-  ff.on('close', (code) => {
+  ff.on('close', (code, signal) => {
+    if (code !== 0 && process.env.NODE_ENV !== 'production') {
+      const detail = stderr
+        .replace(/https?:\/\/\S+/gi, '[URL]')
+        .replace(/(cookie|authorization|referer):\s*[^\r\n]*/gi, '$1: [redacted]')
+        .replace(/[\r\n]+/g, ' ')
+        .slice(-500);
+      console.error('[ffmpeg] fallo de stream:', {
+        code,
+        signal,
+        detail: detail || undefined,
+      });
+    }
     if (!started) return fail(new ApiError('RESOLVER_DOWN'));
     if (code !== 0 && !res.writableEnded) res.destroy();
     done();

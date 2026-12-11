@@ -1,0 +1,183 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  FREE
+  PREMIUM
+  ADMIN
+
+  @@map("user_role")
+}
+
+enum UserStatus {
+  ACTIVE
+  SUSPENDED
+
+  @@map("user_status")
+}
+
+enum DevicePlatform {
+  ANDROID
+  IOS
+  OTHER
+
+  @@map("device_platform")
+}
+
+enum MediaPlatform {
+  YOUTUBE
+  TIKTOK
+  INSTAGRAM
+  FACEBOOK
+  WHATSAPP
+
+  @@map("media_platform")
+}
+
+enum DownloadStatus {
+  STARTED
+  COMPLETED
+  FAILED
+
+  @@map("download_status")
+}
+
+enum JobState {
+  RUNNING
+  SUCCEEDED
+  FAILED
+
+  @@map("job_state")
+}
+
+model User {
+  id           String     @id @default(uuid()) @db.Uuid
+  email        String?    @unique @db.VarChar(254)
+  passwordHash String?    @map("password_hash") @db.VarChar(255)
+  role         UserRole   @default(FREE)
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now()) @map("created_at") @db.Timestamptz(3)
+  devices      Device[]
+  downloads    Download[]
+  tiktokConnection TikTokConnection?
+  tiktokOAuthStates TikTokOAuthState[]
+  tiktokDataExports TikTokDataExport[]
+
+  @@index([role, status])
+  @@map("users")
+}
+
+model Device {
+  id            String         @id @default(uuid()) @db.Uuid
+  userId        String         @map("user_id") @db.Uuid
+  authTokenHash String         @unique @map("auth_token_hash") @db.Char(64)
+  appVersion    String         @map("app_version") @db.VarChar(32)
+  platform      DevicePlatform
+  lastSeenAt    DateTime       @default(now()) @map("last_seen_at") @db.Timestamptz(3)
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobs          Job[]
+  downloads     Download[]
+  tiktokOAuthStates TikTokOAuthState[]
+  tiktokDataExports TikTokDataExport[]
+
+  @@index([userId, lastSeenAt])
+  @@map("devices")
+}
+
+model Download {
+  id        String         @id @default(uuid()) @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  deviceId  String?        @map("device_id") @db.Uuid
+  platform  MediaPlatform
+  status    DownloadStatus @default(STARTED)
+  height    Int?
+  sizeBytes BigInt?        @map("size_bytes")
+  createdAt DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device    Device?        @relation(fields: [deviceId], references: [id], onDelete: SetNull)
+  jobs      Job[]
+
+  @@index([userId, createdAt])
+  @@index([deviceId, createdAt])
+  @@map("downloads")
+}
+
+model Job {
+  id         String    @id @default(uuid()) @db.Uuid
+  deviceId   String    @map("device_id") @db.Uuid
+  state      JobState  @default(RUNNING)
+  startedAt  DateTime  @default(now()) @map("started_at") @db.Timestamptz(3)
+  finishedAt DateTime? @map("finished_at") @db.Timestamptz(3)
+  errorCode  String?   @map("error_code") @db.VarChar(64)
+  downloadId String?   @unique @map("download_id") @db.Uuid
+  device     Device    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  download   Download? @relation(fields: [downloadId], references: [id], onDelete: SetNull)
+
+  @@index([deviceId, startedAt])
+  @@index([state, startedAt])
+  @@map("jobs")
+}
+
+model RateLimit {
+  key         String   @db.Char(64)
+  windowStart DateTime @map("window_start") @db.Timestamptz(0)
+  count       Int      @default(0)
+
+  @@id([key, windowStart])
+  @@index([windowStart])
+  @@map("rate_limits")
+}
+
+model ProviderLog {
+  extractorVersion String   @map("extractor_version") @db.VarChar(64)
+  errorCode        String   @map("error_code") @db.VarChar(64)
+  count            BigInt   @default(0)
+  day              DateTime @db.Date
+
+  @@id([extractorVersion, errorCode, day])
+  @@map("provider_logs")
+}
+
+model TikTokConnection {
+  userId                 String   @id @map("user_id") @db.Uuid
+  openId                 String   @map("open_id") @db.VarChar(128)
+  accessTokenEncrypted   String   @map("access_token_encrypted") @db.Text
+  refreshTokenEncrypted  String   @map("refresh_token_encrypted") @db.Text
+  scopes                 String   @db.Text
+  accessExpiresAt        DateTime @map("access_expires_at") @db.Timestamptz(3)
+  refreshExpiresAt       DateTime @map("refresh_expires_at") @db.Timestamptz(3)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(3)
+  user                   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("tiktok_connections")
+}
+
+model TikTokOAuthState {
+  stateHash String   @id @map("state_hash") @db.Char(64)
+  userId    String   @map("user_id") @db.Uuid
+  deviceId  String   @map("device_id") @db.Uuid
+  expiresAt DateTime @map("expires_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@map("tiktok_oauth_states")
+}
+
+model TikTokDataExport {
+  requestId String   @id @map("request_id") @db.VarChar(32)
+  userId    String   @map("user_id") @db.Uuid
+  deviceId  String   @map("device_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("tiktok_data_exports")
+}

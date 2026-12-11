@@ -4,6 +4,9 @@ import { ApiError } from './errors.ts';
 
 type TokenPayload = {
   u: string;
+  uid: string;
+  did: string;
+  p: string;
   h?: number;
   mediaType?: 'video' | 'audio';
   ext?: 'mp3' | 'm4a';
@@ -36,6 +39,15 @@ export function verifyToken(token: string | null, secret: string, now = Date.now
   } catch {
     throw new ApiError('INVALID_TOKEN');
   }
-  if (!payload?.exp || payload.exp < Math.floor(now / 1000)) throw new ApiError('INVALID_TOKEN');
+  if (
+    typeof payload?.u !== 'string' ||
+    typeof payload?.uid !== 'string' ||
+    typeof payload?.did !== 'string' ||
+    typeof payload?.p !== 'string' ||
+    !payload.exp ||
+    payload.exp < Math.floor(now / 1000)
+  ) {
+    throw new ApiError('INVALID_TOKEN');
+  }
   return payload as TokenPayload;
 }

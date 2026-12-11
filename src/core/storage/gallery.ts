@@ -18,15 +18,29 @@ async function assetUri(asset) {
 /**
  * Guarda un archivo local en la galería, dentro de un álbum propio (se crea si no existe).
  * Con un álbum existente se crea el asset directamente dentro de él (en Android 11+ mover entre
- * álbumes exige confirmación del usuario cada vez, por eso se evita).
+ * álbumes exige confirmación del usuario cada vez, por eso se evita. En Android se separan los
+ * tipos de medio porque una carpeta de Music no puede contener videos.
  * @returns {{ assetId: string, uri: string|null }}
  */
 export async function saveToAlbum(fileUri, albumName) {
-  const name = sanitizeFilename(albumName, { fallback: 'SaveClip', maxLength: 40 });
+  const baseName = sanitizeFilename(albumName, { fallback: 'SaveClip', maxLength: 40 });
   const extension = fileUri.split(/[?#]/, 1)[0].split('.').pop()?.toLowerCase() ?? '';
   const mediaType = ['mp3', 'm4a', 'aac', 'wav', 'ogg'].includes(extension)
     ? MediaLibrary.MediaType.audio
-    : MediaLibrary.MediaType.video;
+    : ['jpg', 'jpeg', 'png', 'webp'].includes(extension)
+      ? MediaLibrary.MediaType.photo
+      : MediaLibrary.MediaType.video;
+  const category =
+    mediaType === MediaLibrary.MediaType.audio
+      ? 'Audio'
+      : mediaType === MediaLibrary.MediaType.photo
+        ? 'Images'
+        : 'Videos';
+  const suffix = ` - ${category}`;
+  const name =
+    Platform.OS === 'android'
+      ? `${sanitizeFilename(baseName, { fallback: 'SaveClip', maxLength: 40 - suffix.length })}${suffix}`
+      : baseName;
   try {
     let album = await MediaLibrary.getAlbumAsync(name);
     let asset;

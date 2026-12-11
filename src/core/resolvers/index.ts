@@ -4,7 +4,6 @@ import { createRateLimiter } from '../api/rateLimiter';
 import { createApiResolver } from './ApiResolver';
 import { createMockResolver } from './MockResolver';
 import { ResolverChain } from './ResolverChain';
-import { snifferResolver } from './SnifferResolver';
 
 export { ResolverChain } from './ResolverChain';
 export * from './qualityUtils';
@@ -15,13 +14,12 @@ const limiter = createRateLimiter({
 });
 
 /**
- * Orden elegido a propósito: primero el backend (única vía fiable para YouTube y para tener TODAS
- * las calidades hasta 4K), y como respaldo el sniffer del WebView (gratis, calidad única).
+ * En modo real toda resolución pasa por el backend para aplicar los permisos del plan.
  * Con EXPO_PUBLIC_PROVIDER=mock solo se usa el simulado.
  */
 export function createResolverChain(provider = env.provider) {
   if (provider === 'mock') return new ResolverChain([createMockResolver()], { limiter });
-  return new ResolverChain([createApiResolver(), snifferResolver], { limiter });
+  return new ResolverChain([createApiResolver()], { limiter });
 }
 
 export const resolverChain = createResolverChain();

@@ -1,7 +1,11 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 
-import { AppError } from '@/core/api/errors';
+import { AppError, toAppError } from '@/core/api/errors';
+import {
+  beginDownloadActivity,
+  finishDownloadActivityQuietly,
+} from '@/core/api/downloadActivity';
 import { getMediaPermission, requestMediaPermission } from '@/core/permissions';
 import { sanitizeFilename } from '@/core/security/sanitizeFilename';
 import { deleteQuiet, ensureTmpDir, saveToAlbum, TMP_DIR } from '@/core/storage';
@@ -77,9 +81,17 @@ async function copyToTmp(item: StatusItem) {
 
 /** Copia el estado a la galería (álbum propio) y lo registra en el historial. */
 export async function saveStatus(item: StatusItem, albumName: string) {
-  await ensureMediaPermission();
-  const tmp = await copyToTmp(item);
+  const activityId = await beginDownloadActivity({
+    platform: 'whatsapp',
+    mediaType: 'video',
+    height: null,
+    bitrate: null,
+    sizeBytes: null,
+  });
+  let tmp: string | null = null;
   try {
+    await ensureMediaPermission();
+    tmp = await copyToTmp(item);
     const saved = await saveToAlbum(tmp, albumName);
     useHistoryStore.getState().add({
       id: `wa-${Date.now().toString(36)}`,
@@ -97,9 +109,16 @@ export async function saveStatus(item: StatusItem, albumName: string) {
       assetId: saved.assetId,
       filePath: saved.uri,
     });
+    await finishDownloadActivityQuietly(activityId, { status: 'COMPLETED' });
     return saved;
+  } catch (error) {
+    await finishDownloadActivityQuietly(activityId, {
+      status: 'FAILED',
+      errorCode: toAppError(error).code,
+    });
+    throw error;
   } finally {
-    await deleteQuiet(tmp);
+    if (tmp) await deleteQuiet(tmp);
   }
 }
 

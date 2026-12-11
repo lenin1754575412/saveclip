@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { ActivityIndicator, View } from 'react-native';
 
 import { features } from '@/core/config/features';
+import { useAccountStore } from '@/features/account/account.store';
 import { Chip, EmptyState, Header, IconButton, Screen } from '@/shared/components';
 
 import { StatusExplainer } from '../components/StatusExplainer';
@@ -12,11 +13,48 @@ import type { StatusItem } from '../services/statusService';
 
 /** Estados de WhatsApp: explicación + acceso a carpeta, pestañas Imágenes/Videos y vista previa. */
 export function WhatsappScreen() {
+  const account = useAccountStore();
+
   if (!features.whatsappEnabled) {
     return (
       <Screen>
         <Header title="Estados de WhatsApp" />
         <EmptyState icon="phonelink-erase" title="Solo disponible en Android" description="iOS no permite acceder a los estados guardados." />
+      </Screen>
+    );
+  }
+  if (account.status === 'loading' || account.status === 'idle') {
+    return (
+      <Screen>
+        <Header title="Estados de WhatsApp" />
+        <ActivityIndicator className="mt-10" color="#FF4757" />
+      </Screen>
+    );
+  }
+  if (account.status === 'error') {
+    return (
+      <Screen>
+        <Header title="Estados de WhatsApp" />
+        <EmptyState
+          icon="error-outline"
+          tone="error"
+          title="No se pudo verificar el plan"
+          description={account.error ?? 'Revisa la conexión y vuelve a intentarlo.'}
+          actionLabel="Reintentar"
+          onAction={() => void account.load()}
+        />
+      </Screen>
+    );
+  }
+  if (!account.whatsapp) {
+    return (
+      <Screen>
+        <Header title="Estados de WhatsApp" />
+        <EmptyState
+          icon="lock"
+          title="Disponible en Premium"
+          description="Las descargas de estados de WhatsApp están reservadas para el plan Premium."
+        />
       </Screen>
     );
   }

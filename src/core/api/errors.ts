@@ -5,6 +5,9 @@
 export const ErrorCode = Object.freeze({
   INVALID_URL: 'INVALID_URL',
   UNSUPPORTED_PLATFORM: 'UNSUPPORTED_PLATFORM',
+  UNAUTHORIZED: 'UNAUTHORIZED',
+  PLAN_REQUIRED: 'PLAN_REQUIRED',
+  ACCOUNT_SUSPENDED: 'ACCOUNT_SUSPENDED',
   PRIVATE_CONTENT: 'PRIVATE_CONTENT',
   DRM_PROTECTED: 'DRM_PROTECTED',
   UNSUPPORTED_STREAM: 'UNSUPPORTED_STREAM',
@@ -25,6 +28,9 @@ const MESSAGES = {
   INVALID_URL: 'El enlace no es válido. Revisa que empiece con https://',
   UNSUPPORTED_PLATFORM:
     'Esta plataforma no está soportada. Usa YouTube, TikTok, Instagram o Facebook.',
+  UNAUTHORIZED: 'No se pudo registrar este dispositivo con el servicio.',
+  PLAN_REQUIRED: 'Esta plataforma o calidad está disponible en el plan Premium.',
+  ACCOUNT_SUSPENDED: 'Esta cuenta está suspendida. Contacta con soporte.',
   PRIVATE_CONTENT:
     'Este contenido es privado o requiere iniciar sesión. Solo se pueden guardar videos públicos.',
   DRM_PROTECTED: 'Este video está protegido y no se puede descargar.',

@@ -40,8 +40,18 @@ test('isSafeMediaUrl: solo https públicos', () => {
 });
 
 test('token: firma, vence y detecta manipulación', () => {
-  const t = signToken({ u: 'x', h: 720 }, 'secret', 60, 1_000_000);
-  assert.deepEqual({ ...verifyToken(t, 'secret', 1_000_000) }, { u: 'x', h: 720, exp: 1_060 } /* exp va en segundos */);
+  const claims = {
+    u: 'x',
+    uid: 'e0d1b3d4-98de-48a5-b44d-7c09690bb23c',
+    did: 'f77e1b31-94cc-4ff7-b50d-8fe03076aa1a',
+    p: 'youtube',
+    h: 720,
+  };
+  const t = signToken(claims, 'secret', 60, 1_000_000);
+  assert.deepEqual(
+    { ...verifyToken(t, 'secret', 1_000_000) },
+    { ...claims, exp: 1_060 } /* exp va en segundos */,
+  );
   assert.throws(() => verifyToken(t, 'otro-secreto', 1_000_000), (e) => e.code === 'INVALID_TOKEN');
   assert.throws(() => verifyToken(t, 'secret', 1_000_000 + 61_000), (e) => e.code === 'INVALID_TOKEN');
   const [body, sig] = t.split('.');
@@ -155,14 +165,23 @@ test('audio: resuelve opciones MP3/M4A con tres bitrates desde una pista disponi
     maxConcurrentResolves: 2,
     ratePerMinute: 60,
     clientIpHeader: '',
+    freeMaxVideoHeight: 480,
+    freeMaxAudioBitrate: 192,
+    extractorVersion: 'test',
     tokenTtlSeconds: 900,
     infoCacheSeconds: 60,
     publicUrl: 'https://saveclip.example',
     directHosts: [],
+    tiktokClientKey: '',
+    tiktokClientSecret: '',
+    tiktokRedirectUri: '',
+    tiktokPortabilityScope: 'portability.postsandprofile.ongoing',
   };
   const result = buildResolveResponse(info, {
     pageUrl: 'https://www.youtube.com/watch?v=abc123',
     config,
+    userId: 'e0d1b3d4-98de-48a5-b44d-7c09690bb23c',
+    deviceId: 'f77e1b31-94cc-4ff7-b50d-8fe03076aa1a',
     now: 1_000_000,
   });
   const audioFormats = result.formats.filter((format) => format.mediaType === 'audio');
@@ -215,4 +234,34 @@ test('ffmpeg: genera M4A AAC con bitrate y contenedor fragmentado', () => {
   assert.equal(args[args.indexOf('-b:a') + 1], '192k');
   assert.ok(args.includes('frag_keyframe+empty_moov+default_base_moof'));
   assert.equal(args[args.length - 2], 'mp4');
+});
+
+test('ffmpeg: copia audio AAC compatible sin recodificarlo', () => {
+  const args = buildAudioFfmpegArgs(
+    {
+      url: 'https://cdn.example/audio',
+      ext: 'm4a',
+      acodec: 'mp4a.40.2',
+      abr: 160,
+    },
+    { ext: 'm4a', bitrate: 192, maxBytes: 1000 },
+  );
+
+  assert.equal(args[args.indexOf('-c:a') + 1], 'copy');
+  assert.ok(!args.includes('-b:a'));
+});
+
+test('ffmpeg: recodifica el audio cuando supera el bitrate solicitado', () => {
+  const args = buildAudioFfmpegArgs(
+    {
+      url: 'https://cdn.example/audio',
+      ext: 'm4a',
+      acodec: 'mp4a.40.2',
+      abr: 320,
+    },
+    { ext: 'm4a', bitrate: 192, maxBytes: 1000 },
+  );
+
+  assert.equal(args[args.indexOf('-c:a') + 1], 'aac');
+  assert.equal(args[args.indexOf('-b:a') + 1], '192k');
 });

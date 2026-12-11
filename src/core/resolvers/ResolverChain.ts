@@ -15,6 +15,15 @@ export type ResolverFormat = {
   url: string;
   mode: 'direct' | 'proxy';
 };
+export type LockedResolverFormat = {
+  id: string;
+  mediaType: 'video' | 'audio';
+  height?: number | null;
+  bitrate?: number | null;
+  quality: string;
+  sizeBytes?: number | null;
+  ext?: string | null;
+};
 export type ResolverResult = {
   id: string;
   platform: string;
@@ -22,6 +31,7 @@ export type ResolverResult = {
   thumbnail?: string | null;
   duration?: number | null;
   formats: ResolverFormat[];
+  lockedFormats?: LockedResolverFormat[];
 };
 type Resolver = {
   name: string;
@@ -36,13 +46,16 @@ const FINAL_CODES: ReadonlySet<AppErrorCode> = new Set([
   ErrorCode.PRIVATE_CONTENT,
   ErrorCode.DRM_PROTECTED,
   ErrorCode.RATE_LIMITED,
+  ErrorCode.UNAUTHORIZED,
+  ErrorCode.PLAN_REQUIRED,
+  ErrorCode.ACCOUNT_SUSPENDED,
 ]);
 
 /**
  * Cadena de estrategias. Cada resolver implementa:
  *   name: string
  *   canHandle(ctx): boolean
- *   resolve(ctx): Promise<{ id, platform, title, thumbnail, duration, formats[] }>
+ *   resolve(ctx): Promise<{ id, platform, title, thumbnail, duration, formats[], lockedFormats?[] }>
  * `ctx` = { url, platform, sniffed?: [] }. La UI solo conoce la cadena, nunca a un resolver concreto.
  */
 export class ResolverChain {
@@ -64,7 +77,8 @@ export class ResolverChain {
     for (const resolver of candidates) {
       try {
         const result = await resolver.resolve(ctx);
-        if (result?.formats?.length > 0) return { ...result, resolver: resolver.name };
+        if (result?.formats?.length > 0 || Boolean(result?.lockedFormats?.length))
+          return { ...result, resolver: resolver.name };
         lastError = new AppError('NOT_AVAILABLE');
       } catch (error) {
         lastError = toAppError(error);

@@ -20,6 +20,7 @@ const ICON_SHADOW = {
 };
 
 export function HomeActions() {
+  const router = useRouter();
   const showPlan = () => {
     const engine = env.provider === 'mock' ? 'simulador de descargas' : 'servicio de descargas conectado';
     Alert.alert(
@@ -28,16 +29,12 @@ export function HomeActions() {
     );
   };
 
-  const showLoginUnavailable = () => {
-    Alert.alert('Iniciar sesión', 'El inicio de sesión todavía no está disponible en esta versión.');
-  };
-
   return (
     <View className="flex-row items-center gap-1">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Iniciar sesión"
-        onPress={showLoginUnavailable}
+        onPress={() => router.push('/account')}
         className="h-10 w-10 items-center justify-center active:opacity-70"
       >
         <Icon name="person" size={22} color="#FFFFFF" style={ICON_SHADOW} />
@@ -65,7 +62,9 @@ export function CompatChips() {
             key={item.label}
             accessibilityRole="button"
             accessibilityLabel={`Abrir ${item.label}`}
-            onPress={() => router.push(`/browser/${item.platform}`)}
+            onPress={() => {
+              router.push(`/browser/${item.platform}`);
+            }}
             className="items-center justify-center active:opacity-70"
             style={{ width: 42, height: 42 }}
           >

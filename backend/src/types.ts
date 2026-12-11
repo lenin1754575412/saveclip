@@ -12,9 +12,16 @@ export interface BackendConfig {
   maxConcurrentResolves: number;
   ratePerMinute: number;
   clientIpHeader: string;
+  freeMaxVideoHeight: number;
+  freeMaxAudioBitrate: number;
+  extractorVersion: string;
   tokenTtlSeconds: number;
   infoCacheSeconds: number;
   directHosts: string[];
+  tiktokClientKey: string;
+  tiktokClientSecret: string;
+  tiktokRedirectUri: string;
+  tiktokPortabilityScope: 'portability.postsandprofile.single' | 'portability.postsandprofile.ongoing';
 }
 
 export interface YtdlpFormat {
@@ -60,5 +67,15 @@ export interface ResolveFormat {
   hasAudio: boolean;
   url: string;
   mode: 'direct' | 'proxy';
+  quality: string;
+}
+
+export interface LockedResolveFormat {
+  id: string;
+  mediaType: 'video' | 'audio';
+  height: number | null;
+  bitrate?: number | null;
+  sizeBytes: number | null;
+  ext?: string;
   quality: string;
 }

@@ -3,16 +3,28 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Backend de referencia de SaveClip: resuelve enlaces con yt-dlp y entrega calidades 360p a 4K. Sin dependencias.",
-  "engines": { "node": ">=20" },
+  "description": "Backend de SaveClip: resuelve enlaces con yt-dlp y persiste usuarios, permisos y actividad en PostgreSQL.",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsc -p tsconfig.json",
+    "db:generate": "prisma generate",
+    "db:migrate:dev": "prisma migrate dev",
+    "db:migrate:deploy": "prisma migrate deploy",
+    "db:seed": "prisma db seed",
     "start": "node dist/server.js",
-    "test": "tsx --test test/unit.test.ts test/integration.test.ts"
+    "test": "tsx --test test/unit.test.ts test/integration.test.ts test/tiktok.test.ts"
   },
   "devDependencies": {
     "@types/node": "^22.19.1",
+    "dotenv": "^16.6.1",
+    "prisma": "^6.19.0",
     "tsx": "^4.20.6",
     "typescript": "~6.0.3"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.0",
+    "fflate": "^0.8.4"
   }
 }
