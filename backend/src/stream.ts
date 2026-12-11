@@ -139,6 +139,10 @@ function streamFfmpeg(
   });
   let started = false;
   let finished = false;
+  let stderr = '';
+  ff.stderr.on('data', (chunk) => {
+    stderr = `${stderr}${chunk.toString()}`.slice(-4096);
+  });
   const done = () => {
     if (finished) return;
     finished = true;
@@ -162,7 +166,11 @@ function streamFfmpeg(
     done();
   };
 
-  ff.once('error', () => fail(new ApiError('RESOLVER_DOWN', 'No se pudo ejecutar ffmpeg.')));
+  ff.once('error', (error) => {
+    if (process.env.NODE_ENV !== 'production')
+      console.error('[ffmpeg] no se pudo iniciar:', error.message);
+    fail(new ApiError('RESOLVER_DOWN', 'No se pudo ejecutar ffmpeg.'));
+  });
   ff.stdout.once('data', (first) => {
     started = true;
     res.writeHead(200, {
@@ -175,7 +183,19 @@ function streamFfmpeg(
     res.write(first);
     ff.stdout.pipe(res);
   });
-  ff.on('close', (code) => {
+  ff.on('close', (code, signal) => {
+    if (code !== 0 && process.env.NODE_ENV !== 'production') {
+      const detail = stderr
+        .replace(/https?:\/\/\S+/gi, '[URL]')
+        .replace(/(cookie|authorization|referer):\s*[^\r\n]*/gi, '$1: [redacted]')
+        .replace(/[\r\n]+/g, ' ')
+        .slice(-500);
+      console.error('[ffmpeg] fallo de stream:', {
+        code,
+        signal,
+        detail: detail || undefined,
+      });
+    }
     if (!started) return fail(new ApiError('RESOLVER_DOWN'));
     if (code !== 0 && !res.writableEnded) res.destroy();
     done();
