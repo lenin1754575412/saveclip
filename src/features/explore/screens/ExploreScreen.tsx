@@ -70,15 +70,8 @@ export function ExploreScreen() {
         />
       </ImageBackground>
 
-      <Screen
-        scroll
-        nestedScrollEnabled
-        padded={false}
-        transparent
-        edges={[]}
-        contentClassName="pb-8"
-      >
-        <View style={{ paddingTop: insets.top }} className="gap-2">
+      <Screen padded={false} transparent edges={[]}>
+        <View style={{ paddingTop: insets.top }} className="flex-1 gap-2">
           <View className="px-5">
             <View className="items-end">
               <HomeActions />
@@ -88,15 +81,15 @@ export function ExploreScreen() {
             <LinkInputCard onSubmit={({ url, platform }) => begin({ url, platform })} />
             <CompatChips />
           </AppHeader>
-          {recent.length > 0 ? <View style={{ height: 240 }} /> : null}
+          {recent.length > 0 ? <View style={{ flex: 0.5 }} /> : null}
 
-          <View className="gap-4 px-5">
+          <View style={{ flex: 1, minHeight: 0 }} className="gap-4 px-5">
             {queue.map((item, index) => (
               <ActiveDownloadCard key={item.id} item={item} position={index + 1} total={queue.length} />
             ))}
 
             {recent.length > 0 ? (
-              <View className="gap-3 mt-40">
+              <View style={{ flex: 1, minHeight: 0 }} className="gap-3">
                 <View className="flex-row items-center justify-between">
                   <RNText className="font-label-bold text-[11px] uppercase tracking-widest text-white">
                     Descargas recientes
@@ -136,18 +129,14 @@ export function ExploreScreen() {
                     </Pressable>
                   </View>
                 </View>
-                {recent.length > 6 ? (
-                  <ScrollView
-                    nestedScrollEnabled
-                    showsVerticalScrollIndicator
-                    accessibilityLabel="Historial de descargas recientes"
-                    style={{ height: recentDownloadsView === 'grid' ? 560 : 510 }}
-                  >
-                    {recentCards}
-                  </ScrollView>
-                ) : (
-                  recentCards
-                )}
+                <ScrollView
+                  nestedScrollEnabled
+                  showsVerticalScrollIndicator
+                  accessibilityLabel="Historial de descargas recientes"
+                  style={{ flex: 1 }}
+                >
+                  {recentCards}
+                </ScrollView>
               </View>
             ) : null}
           </View>
