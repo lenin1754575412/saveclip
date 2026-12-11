@@ -55,15 +55,17 @@ Respuesta `200`:
   "thumbnail": "https://...",
   "duration": 212,
   "formats": [
-    { "id": "h2160", "mediaType": "video", "height": 2160, "quality": "4K", "sizeBytes": 250000000, "mime": "video/mp4", "ext": "mp4",
-      "hasAudio": true, "mode": "proxy", "url": "https://tu-backend/download?t=<token>" },
-    { "id": "h360", "mediaType": "video", "height": 360, "quality": "360p", "..." : "..." },
+    { "id": "h480", "mediaType": "video", "height": 480, "quality": "480p", "sizeBytes": 25000000, "mime": "video/mp4", "ext": "mp4",
+      "hasAudio": true, "mode": "proxy", "url": "https://tu-backend/download?t=<token>" }
+  ],
+  "lockedFormats": [
+    { "id": "h720", "mediaType": "video", "height": 720, "quality": "720p", "sizeBytes": 50000000 },
     { "id": "audio-mp3-320", "mediaType": "audio", "height": null, "bitrate": 320, "quality": "MP3 · 320 kbps",
-      "mime": "audio/mpeg", "ext": "mp3", "hasAudio": true, "mode": "proxy", "url": "https://tu-backend/download?t=<token>" }
+      "sizeBytes": 8500000, "ext": "mp3" }
   ]
 }
 ```
-Solo se listan las resoluciones de video que el contenido **realmente tiene**. Si no hay una pista de audio disponible, no se ofrecen formatos de audio. Cuando sí la hay, se ofrecen MP3 y M4A en 128, 192 y 320 kbps.
+`formats` contiene opciones descargables para el plan actual; `lockedFormats` contiene solo metadatos de opciones Premium para que la app pueda mostrarlas deshabilitadas. Los elementos bloqueados no incluyen URL ni token de descarga. Si el usuario no tiene ninguna opción descargable, `formats` puede estar vacío siempre que haya opciones en `lockedFormats`. Solo se listan resoluciones que el contenido **realmente tiene**. Si no hay una pista de audio disponible, no se ofrecen formatos de audio.
 
 ### `GET /download?t=<token>`
 Token firmado (HMAC-SHA256), válido 15 min. Responde video MP4 o audio MP3/M4A en streaming.
@@ -90,8 +92,9 @@ nunca el archivo ni su URI.
 | Resolución de video | Hasta 480p | Todas las que ofrezca el extractor |
 | Audio | Hasta 192 kbps | Todas las que ofrezca el extractor |
 
-El backend aplica estos límites tanto al resolver formatos como al emitir/usar el token de descarga y al
-registrar una descarga. Cambiar el rol en la base se refleja al siguiente acceso autenticado.
+El backend informa las opciones superiores como metadatos bloqueados, pero solo emite tokens para las
+descargables. Vuelve a validar el plan al usar un token y al registrar una descarga. Cambiar el rol en la
+base se refleja al siguiente acceso autenticado.
 
 ### Errores
 `{ "error": { "code": "...", "message": "..." } }`

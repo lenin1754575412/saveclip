@@ -3,6 +3,7 @@ import { hostMatches, hostOf, isSafeMediaUrl, platformOf } from './allowlist.ts'
 import { signToken } from './token.ts';
 import type {
   BackendConfig,
+  LockedResolveFormat,
   ResolveFormat,
   StreamSelection,
   YtdlpFormat,
@@ -153,12 +154,11 @@ export function buildResolveResponse(
   const all = info.formats ?? [];
   if (all.length > 0 && all.every((f) => f.has_drm)) throw new ApiError('DRM_PROTECTED');
 
-  const heights = availableHeights(info).filter(
-    (height) => maxVideoHeight === null || height <= maxVideoHeight,
-  );
+  const heights = availableHeights(info);
   const platform = platformOf(hostOf(pageUrl)) ?? 'youtube';
 
   const formats: Omit<ResolveFormat, 'quality'>[] = [];
+  const lockedFormats: Omit<LockedResolveFormat, 'quality'>[] = [];
   for (const height of heights) {
     const sel = selectStreams(info, height);
     if (!sel) continue;
@@ -171,6 +171,10 @@ export function buildResolveResponse(
 
     const streams = sel.audio ? [sel.video, sel.audio] : [sel.video];
     const size = streams.reduce((sum, f) => sum + (sizeOf(f, info.duration) ?? 0), 0) || null;
+    if (maxVideoHeight !== null && height > maxVideoHeight) {
+      lockedFormats.push({ id: `h${height}`, mediaType: 'video', height, sizeBytes: size });
+      continue;
+    }
     if (direct) {
       const ext = sel.video.ext ?? 'mp4';
       formats.push({
@@ -207,9 +211,21 @@ export function buildResolveResponse(
   const audioStream = selectAudioStream(info);
   if (audioStream) {
     for (const output of AUDIO_OUTPUTS) {
-      for (const audioBitrate of AUDIO_BITRATES.filter(
-        (value) => maxAudioBitrate === null || value <= maxAudioBitrate,
-      )) {
+      for (const audioBitrate of AUDIO_BITRATES) {
+        const sizeBytes = info.duration
+          ? Math.round((audioBitrate * 1000 * info.duration) / 8)
+          : null;
+        if (maxAudioBitrate !== null && audioBitrate > maxAudioBitrate) {
+          lockedFormats.push({
+            id: `audio-${output.ext}-${audioBitrate}`,
+            mediaType: 'audio',
+            height: null,
+            bitrate: audioBitrate,
+            sizeBytes,
+            ext: output.ext,
+          });
+          continue;
+        }
         const token = signToken(
           {
             u: pageUrl,
@@ -229,9 +245,7 @@ export function buildResolveResponse(
           mediaType: 'audio',
           height: null,
           bitrate: audioBitrate,
-          sizeBytes: info.duration
-            ? Math.round((audioBitrate * 1000 * info.duration) / 8)
-            : null,
+          sizeBytes,
           mime: output.mime,
           ext: output.ext,
           hasAudio: true,
@@ -241,7 +255,7 @@ export function buildResolveResponse(
       }
     }
   }
-  if (formats.length === 0) throw new ApiError('NOT_AVAILABLE');
+  if (formats.length === 0 && lockedFormats.length === 0) throw new ApiError('NOT_AVAILABLE');
 
   const thumb =
     typeof info.thumbnail === 'string' && /^https:\/\//i.test(info.thumbnail)
@@ -258,6 +272,13 @@ export function buildResolveResponse(
       quality:
         f.mediaType === 'audio'
           ? `${f.ext.toUpperCase()} · ${f.bitrate} kbps`
+          : qualityName(f.height!),
+    })),
+    lockedFormats: lockedFormats.map((f) => ({
+      ...f,
+      quality:
+        f.mediaType === 'audio'
+          ? `${f.ext!.toUpperCase()} · ${f.bitrate} kbps`
           : qualityName(f.height!),
     })),
   };

@@ -67,7 +67,7 @@ export function CompatChips() {
             accessibilityLabel={`Abrir ${item.label}`}
             onPress={() => {
               if (item.platform === 'tiktok' && role === 'FREE' && accountStatus === 'ready') {
-                showToast('TikTok está disponible en los planes Premium y Admin', 'info');
+                showToast('TikTok está disponible en el plan Premium', 'info');
                 return;
               }
               router.push(`/browser/${item.platform}`);

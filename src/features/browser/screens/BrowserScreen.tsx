@@ -68,7 +68,7 @@ function Browser({ platform }: { platform: PlatformConfig }) {
 
   const onDetectPress = useCallback(() => {
     if (platform.id === 'tiktok' && role === 'FREE') {
-      showToast('TikTok está disponible en los planes Premium y Admin', 'info');
+      showToast('TikTok está disponible en el plan Premium', 'info');
       return;
     }
     if (!detected) {

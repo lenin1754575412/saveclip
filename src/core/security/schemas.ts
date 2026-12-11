@@ -6,6 +6,16 @@ import { AppError } from '../api/errors';
 
 const mime = z.string().regex(/^(video|audio|image)\/[\w.+-]+$/i);
 
+const lockedFormatSchema = z.object({
+  id: z.string().min(1).max(64),
+  mediaType: z.enum(['video', 'audio']),
+  height: z.number().int().min(0).max(4320).nullable(),
+  bitrate: z.number().int().min(1).max(512).nullish(),
+  sizeBytes: z.number().int().nonnegative().nullable(),
+  ext: z.string().max(8).nullish(),
+  quality: z.string().max(64),
+});
+
 export const formatSchema = z.object({
   id: z.string().min(1).max(64),
   mediaType: z.enum(['video', 'audio']).default('video'),
@@ -25,8 +35,9 @@ export const resolveResultSchema = z.object({
   title: z.string().max(300),
   thumbnail: z.string().max(2048).nullish(),
   duration: z.number().nonnegative().nullish(),
-  formats: z.array(formatSchema).min(1).max(30),
-});
+  formats: z.array(formatSchema).max(30),
+  lockedFormats: z.array(lockedFormatSchema).max(30).optional(),
+}).refine((result) => result.formats.length > 0 || (result.lockedFormats?.length ?? 0) > 0);
 
 export const accountResponseSchema = z.object({
   userId: z.string().uuid(),

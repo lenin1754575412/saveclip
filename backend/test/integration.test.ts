@@ -182,6 +182,15 @@ test('FREE: /resolve limita video a 480p y audio a 192 kbps', async () => {
   assert.deepEqual(videoFormats.map((f) => f.quality), ['480p', '360p']);
   assert.deepEqual(audioFormats.map((f) => f.bitrate), [128, 192, 128, 192]);
   assert.ok(videoFormats.every((f) => f.url.startsWith(`${base}/download?t=`)));
+  assert.deepEqual(
+    data.lockedFormats.filter((f) => f.mediaType === 'video').map((f) => f.quality),
+    ['4K', '2K', '1080p', '720p'],
+  );
+  assert.deepEqual(
+    data.lockedFormats.filter((f) => f.mediaType === 'audio').map((f) => f.bitrate),
+    [320, 320],
+  );
+  assert.ok(data.lockedFormats.every((f) => !('url' in f)));
 });
 
 test('FREE: rechaza TikTok incluso si la URL es válida', async () => {

@@ -40,6 +40,17 @@ describe('ResolverChain', () => {
     await expect(chain.resolve({})).rejects.toMatchObject({ code: 'NOT_AVAILABLE' });
   });
 
+  it('acepta opciones bloqueadas aunque no haya formatos descargables', async () => {
+    const lockedFormats = [
+      { id: 'h720', mediaType: 'video' as const, height: 720, quality: '720p' },
+    ];
+    const chain = new ResolverChain([
+      make('api', async () => ({ id: '1', formats: [], lockedFormats })),
+    ]);
+
+    await expect(chain.resolve({})).resolves.toMatchObject({ lockedFormats });
+  });
+
   it('lanza UNSUPPORTED_PLATFORM si ningún resolver puede manejar el contexto', async () => {
     const chain = new ResolverChain([make('api', async () => OK, false)]);
     await expect(chain.resolve({})).rejects.toMatchObject({ code: 'UNSUPPORTED_PLATFORM' });

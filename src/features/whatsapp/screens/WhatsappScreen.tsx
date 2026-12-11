@@ -53,7 +53,7 @@ export function WhatsappScreen() {
         <EmptyState
           icon="lock"
           title="Disponible en Premium"
-          description="Las descargas de estados de WhatsApp están reservadas para los planes Premium y Admin."
+          description="Las descargas de estados de WhatsApp están reservadas para el plan Premium."
         />
       </Screen>
     );

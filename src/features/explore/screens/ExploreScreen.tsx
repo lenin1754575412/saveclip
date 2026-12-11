@@ -2,7 +2,7 @@ import { useRouter } from 'expo-router';
 import { LinearGradient } from 'expo-linear-gradient';
 import { StatusBar } from 'expo-status-bar';
 import {
-  Image,
+  ImageBackground,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -52,12 +52,12 @@ export function ExploreScreen() {
   return (
     <View className="flex-1 bg-background dark:bg-background-dark">
       <StatusBar style="light" />
-      <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-        <Image
-          source={require('../../../../assets/home-banner.jpg')}
-          resizeMode="cover"
-          style={StyleSheet.absoluteFill}
-        />
+      <ImageBackground
+        pointerEvents="none"
+        source={require('../../../../assets/home-banner.jpg')}
+        resizeMode="cover"
+        style={StyleSheet.absoluteFill}
+      >
         <LinearGradient
           colors={['rgba(0,0,0,0.34)', 'rgba(0,0,0,0.12)', 'transparent']}
           locations={[0, 0.5, 1]}
@@ -68,7 +68,7 @@ export function ExploreScreen() {
           locations={[0, 0.72, 1]}
           style={StyleSheet.absoluteFill}
         />
-      </View>
+      </ImageBackground>
 
       <Screen padded={false} transparent edges={[]}>
         <View style={{ paddingTop: insets.top }} className="flex-1 gap-2">

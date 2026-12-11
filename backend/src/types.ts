@@ -65,3 +65,13 @@ export interface ResolveFormat {
   mode: 'direct' | 'proxy';
   quality: string;
 }
+
+export interface LockedResolveFormat {
+  id: string;
+  mediaType: 'video' | 'audio';
+  height: number | null;
+  bitrate?: number | null;
+  sizeBytes: number | null;
+  ext?: string;
+  quality: string;
+}
