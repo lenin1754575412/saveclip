@@ -19,6 +19,7 @@ module.exports = ({ config }) => ({
   },
   plugins: [
     'expo-router',
+    'expo-secure-store',
     './plugins/withShortCmakePath',
     [
       'expo-media-library',

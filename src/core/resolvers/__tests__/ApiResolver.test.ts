@@ -9,6 +9,7 @@ describe('ApiResolver', () => {
     const resolver = createApiResolver({
       baseURL: 'https://resolver.example.com',
       client,
+      getAuthorization: async () => ({ Authorization: 'Bearer test-device' }),
     });
 
     await expect(

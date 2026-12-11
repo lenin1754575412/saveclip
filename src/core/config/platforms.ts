@@ -55,6 +55,12 @@ export const PLATFORM_LIST = Object.values(PLATFORMS);
 
 export const getPlatformById = (id) => PLATFORMS[id] ?? null;
 
+export function tiktokVideoUrlFromAppLink(input: unknown) {
+  if (typeof input !== 'string') return null;
+  const match = /^snssdk\d+:\/\/aweme\/detail\/(\d+)(?:[?#].*)?$/i.exec(input);
+  return match ? `https://www.tiktok.com/@_/video/${match[1]}` : null;
+}
+
 /** Nombre legible para mostrar, incluso de orígenes que no son plataformas web (WhatsApp). */
 export function platformLabel(id) {
   if (id === 'whatsapp') return 'WhatsApp';

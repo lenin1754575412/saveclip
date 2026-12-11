@@ -18,6 +18,7 @@ export interface QueueItem {
   duration: number | null;
   quality: string | null;
   height: number | null;
+  bitrate: number | null;
   sizeBytes: number | null;
   mime: string;
   ext: string;
@@ -44,7 +45,7 @@ interface QueueStore {
 /**
  * Cola de descargas activas (queued | downloading | paused | saving), en orden FIFO.
  * Se persiste para poder reanudar tras cerrar la app. Item:
- * { id, pageUrl, platform, title, thumbnail, duration, quality, height, sizeBytes, mime, ext,
+ * { id, pageUrl, platform, title, thumbnail, duration, quality, height, bitrate, sizeBytes, mime, ext,
  *   mode, sourceUrl, albumName, status, progress, speed, eta, tmpPath, resumeData, createdAt }
  */
 export const useQueueStore = create<QueueStore>()(

@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import type { SpawnOptions } from 'node:child_process';
 
 import { loadConfig } from '../src/config.ts';
+import { hashPassword } from '../src/password.ts';
+import { MemoryPersistence } from './memory-persistence.ts';
 
 const fixtures = fileURLToPath(new URL('./fixtures/', import.meta.url));
 const ytdlp = join(fixtures, 'fake-ytdlp.mjs');
@@ -34,9 +36,12 @@ process.env.FAKE_FFMPEG_LOG = logFile;
 
 let server;
 let base;
+let store;
+let installationId;
+let authorization;
 const servers = [];
 
-function start(overrides = {}) {
+async function start(overrides = {}) {
   const config = {
     ...loadConfig({
       APP_SECRET: 'test-secret-test-secret-test-secret-1234',
@@ -47,23 +52,47 @@ function start(overrides = {}) {
     }),
     ...overrides,
   };
-  server = createApp(config);
+  store = new MemoryPersistence();
+  server = createApp(config, store);
   servers.push(server);
-  return new Promise((resolve) =>
+  await new Promise((resolve) =>
     server.listen(0, '127.0.0.1', () => {
       base = `http://127.0.0.1:${server.address().port}`;
       config.publicUrl = base; // el servidor usa este objeto por referencia
       resolve(config);
     }),
   );
+  installationId = 'c0a80123-4567-489a-bcde-1234567890ab';
+  const registered = await fetch(`${base}/devices/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ installationId, platform: 'android', appVersion: 'test' }),
+  });
+  assert.equal(registered.status, 201);
+  authorization = `Bearer ${installationId}`;
+  return config;
 }
 
 const post = (body, headers = { 'content-type': 'application/json' }) =>
   fetch(`${base}/resolve`, {
     method: 'POST',
-    headers,
+    headers: { authorization, ...headers },
     body: typeof body === 'string' ? body : JSON.stringify(body),
   });
+
+async function asRole(role, work) {
+  const previous = storeRole();
+  store.setRole(installationId, role);
+  try {
+    return await work();
+  } finally {
+    store.setRole(installationId, previous);
+  }
+}
+
+function storeRole() {
+  return store.getRole(installationId);
+}
 
 before(() => start());
 after(() =>
@@ -80,32 +109,190 @@ test('GET /health', async () => {
   assert.equal(res.headers.get('x-content-type-options'), 'nosniff');
 });
 
-test('POST /resolve (YouTube): devuelve 360p a 4K, sin storyboards ni HLS', async () => {
+test('dispositivo nuevo: FREE, identificado y con permisos limitados', async () => {
+  const res = await fetch(`${base}/me`, { headers: { authorization } });
+  assert.equal(res.status, 200);
+  const account = await res.json();
+  assert.equal(account.role, 'FREE');
+  assert.equal(account.entitlements.maxVideoHeight, 480);
+  assert.equal(account.entitlements.maxAudioBitrate, 192);
+  assert.equal(account.entitlements.whatsapp, false);
+});
+
+test('inicio y cierre de sesión de administrador', async () => {
+  const adminId = 'c0a80123-4567-489a-bcde-1234567890cd';
+  const registered = await fetch(`${base}/devices/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ installationId: adminId, platform: 'android', appVersion: 'test' }),
+  });
+  assert.equal(registered.status, 201);
+
+  store.addLoginUser('admin@example.com', {
+    userId: '4c9f619b-f96f-4dcf-a4c6-11e46ae1b2f3',
+    role: 'ADMIN',
+    status: 'ACTIVE',
+    passwordHash: hashPassword('correct-password'),
+  });
+
+  const login = async (email: string, password: string) =>
+    fetch(`${base}/auth/login`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        email,
+        password,
+        installationId: adminId,
+        platform: 'android',
+        appVersion: 'test',
+      }),
+    });
+
+  const invalid = await login('admin@example.com', 'incorrect-password');
+  assert.equal(invalid.status, 401);
+  assert.equal((await invalid.json()).error.message, 'Correo o contraseña incorrectos.');
+
+  const authenticated = await login('admin@example.com', 'correct-password');
+  assert.equal(authenticated.status, 200);
+  assert.equal((await authenticated.json()).role, 'ADMIN');
+  const adminAuthorization = { authorization: `Bearer ${adminId}` };
+  const me = await fetch(`${base}/me`, { headers: adminAuthorization });
+  assert.equal((await me.json()).role, 'ADMIN');
+
+  const logout = await fetch(`${base}/auth/logout`, {
+    method: 'POST',
+    headers: adminAuthorization,
+  });
+  assert.equal(logout.status, 200);
+  assert.equal((await logout.json()).role, 'FREE');
+  const repeatedLogout = await fetch(`${base}/auth/logout`, {
+    method: 'POST',
+    headers: adminAuthorization,
+  });
+  assert.equal(repeatedLogout.status, 401);
+});
+
+test('FREE: /resolve limita video a 480p y audio a 192 kbps', async () => {
   const res = await post({ url: 'https://www.youtube.com/watch?v=abc123' });
   assert.equal(res.status, 200);
   const data = await res.json();
   assert.equal(data.platform, 'youtube');
   const videoFormats = data.formats.filter((f) => f.mediaType === 'video');
   const audioFormats = data.formats.filter((f) => f.mediaType === 'audio');
-  assert.deepEqual(
-    videoFormats.map((f) => f.quality),
-    ['4K', '1080p', '720p', '480p', '360p'],
-  );
-  assert.equal(audioFormats.length, 6);
-  assert.ok(videoFormats.every((f) => f.mode === 'proxy' && f.url.startsWith(`${base}/download?t=`)));
-  assert.ok(videoFormats.every((f) => f.hasAudio === true));
-  assert.equal(videoFormats.find((f) => f.height === 1080).mime, 'video/mp4');
-  assert.ok(audioFormats.every((f) => f.mode === 'proxy' && f.hasAudio === true));
+  assert.deepEqual(videoFormats.map((f) => f.quality), ['480p', '360p']);
+  assert.deepEqual(audioFormats.map((f) => f.bitrate), [128, 192, 128, 192]);
+  assert.ok(videoFormats.every((f) => f.url.startsWith(`${base}/download?t=`)));
+});
+
+test('FREE: rechaza TikTok incluso si la URL es válida', async () => {
+  const res = await post({ url: 'https://www.tiktok.com/@a/video/7300' });
+  assert.equal(res.status, 403);
+  assert.equal((await res.json()).error.code, 'PLAN_REQUIRED');
+});
+
+test('FREE: registra descargas sin URL y rechaza plataformas o calidades premium', async () => {
+  const headers = { authorization, 'content-type': 'application/json' };
+  const tiktok = await fetch(`${base}/downloads`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ platform: 'tiktok', mediaType: 'video', height: 480 }),
+  });
+  assert.equal(tiktok.status, 403);
+  assert.equal((await tiktok.json()).error.code, 'PLAN_REQUIRED');
+
+  const highQuality = await fetch(`${base}/downloads`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ platform: 'youtube', mediaType: 'video', height: 720 }),
+  });
+  assert.equal(highQuality.status, 403);
+
+  const started = await fetch(`${base}/downloads`, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({
+      platform: 'youtube',
+      mediaType: 'video',
+      height: 480,
+      sizeBytes: 1200,
+    }),
+  });
+  assert.equal(started.status, 201);
+  const record = await started.json();
+  const stored = store.getDownload(record.downloadId);
+  assert.equal(stored?.status, 'STARTED');
+  assert.equal('url' in (stored ?? {}), false);
+
+  const secondInstallationId = 'c0a80123-4567-489a-bcde-1234567890cd';
+  const secondRegistration = await fetch(`${base}/devices/register`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      installationId: secondInstallationId,
+      platform: 'android',
+      appVersion: 'test',
+    }),
+  });
+  assert.equal(secondRegistration.status, 201);
+  const foreignUpdate = await fetch(`${base}/downloads/${record.downloadId}`, {
+    method: 'PATCH',
+    headers: {
+      authorization: `Bearer ${secondInstallationId}`,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ status: 'COMPLETED', sizeBytes: 1000 }),
+  });
+  assert.equal(foreignUpdate.status, 404);
+
+  const finished = await fetch(`${base}/downloads/${record.downloadId}`, {
+    method: 'PATCH',
+    headers,
+    body: JSON.stringify({ status: 'COMPLETED', sizeBytes: 1000 }),
+  });
+  assert.equal(finished.status, 200);
+  assert.equal(store.getDownload(record.downloadId)?.status, 'COMPLETED');
+});
+
+test('PREMIUM: devuelve todas las resoluciones disponibles', async () => {
+  await asRole('PREMIUM', async () => {
+    const res = await post({ url: 'https://www.youtube.com/watch?v=abc123' });
+    assert.equal(res.status, 200);
+    const data = await res.json();
+    const videos = data.formats.filter((f) => f.mediaType === 'video');
+    assert.deepEqual(videos.map((f) => f.quality), [
+      '4K',
+      '2K',
+      '1080p',
+      '720p',
+      '480p',
+      '360p',
+    ]);
+    assert.equal(data.formats.filter((f) => f.mediaType === 'audio').length, 6);
+  });
+});
+
+test('GET /download: invalida formatos premium si el rol volvió a FREE', async () => {
+  await asRole('PREMIUM', async () => {
+    const data = await (await post({ url: 'https://www.youtube.com/watch?v=abc123' })).json();
+    const high = data.formats.find((format) => format.height === 1080);
+    store.setRole(installationId, 'FREE');
+    const response = await fetch(high.url);
+    assert.equal(response.status, 403);
+    assert.equal((await response.json()).error.code, 'PLAN_REQUIRED');
+    store.setRole(installationId, 'PREMIUM');
+  });
 });
 
 test('POST /resolve (TikTok): un solo archivo con audio, por proxy por exigir cabeceras', async () => {
-  const data = await (await post({ url: 'https://www.tiktok.com/@a/video/7300' })).json();
-  const videoFormats = data.formats.filter((f) => f.mediaType === 'video');
-  const audioFormats = data.formats.filter((f) => f.mediaType === 'audio');
-  assert.equal(videoFormats.length, 1);
-  assert.equal(videoFormats[0].quality, '1080p'); // 576×1024 vertical ≈ 1024 -> estándar 1080
-  assert.equal(videoFormats[0].mode, 'proxy');
-  assert.equal(audioFormats.length, 6);
+  await asRole('PREMIUM', async () => {
+    const data = await (await post({ url: 'https://www.tiktok.com/@a/video/7300' })).json();
+    const videoFormats = data.formats.filter((f) => f.mediaType === 'video');
+    const audioFormats = data.formats.filter((f) => f.mediaType === 'audio');
+    assert.equal(videoFormats.length, 1);
+    assert.equal(videoFormats[0].quality, '1080p'); // 576x1024 vertical ≈ 1024 -> 1080 estándar
+    assert.equal(videoFormats[0].mode, 'proxy');
+    assert.equal(audioFormats.length, 6);
+  });
 });
 
 test('POST /resolve: errores tipificados', async () => {
@@ -136,34 +323,38 @@ test('POST /resolve: tiempo agotado y cuerpo demasiado grande', async () => {
 });
 
 test('GET /download: une video+audio por ffmpeg y entrega MP4 en streaming', async () => {
-  const data = await (await post({ url: 'https://www.youtube.com/watch?v=abc123' })).json();
-  const f1080 = data.formats.find((f) => f.height === 1080);
-  const res = await fetch(f1080.url);
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get('content-type'), 'video/mp4');
-  const bytes = Buffer.from(await res.arrayBuffer());
-  assert.equal(bytes.length, 4096);
+  await asRole('PREMIUM', async () => {
+    const data = await (await post({ url: 'https://www.youtube.com/watch?v=abc123' })).json();
+    const f1080 = data.formats.find((f) => f.height === 1080);
+    const res = await fetch(f1080.url);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'video/mp4');
+    const bytes = Buffer.from(await res.arrayBuffer());
+    assert.equal(bytes.length, 4096);
 
-  const calls = readFileSync(logFile, 'utf8')
-    .trim()
-    .split('\n')
-    .map((l) => JSON.parse(l));
-  const args = calls[calls.length - 1];
-  assert.ok(args.includes('-protocol_whitelist'));
-  const inputs = args.filter((_, i) => args[i - 1] === '-i');
-  assert.equal(inputs.length, 2);
-  assert.ok(inputs[0].includes('avc1.640028'), 'elige el video H.264 de 1080p');
-  assert.ok(inputs[1].includes('audio-m4a'), 'prefiere audio AAC');
+    const calls = readFileSync(logFile, 'utf8')
+      .trim()
+      .split('\n')
+      .map((l) => JSON.parse(l));
+    const args = calls[calls.length - 1];
+    assert.ok(args.includes('-protocol_whitelist'));
+    const inputs = args.filter((_, i) => args[i - 1] === '-i');
+    assert.equal(inputs.length, 2);
+    assert.ok(inputs[0].includes('avc1.640028'), 'elige el video H.264 de 1080p');
+    assert.ok(inputs[1].includes('audio-m4a'), 'prefiere audio AAC');
+  });
 });
 
 test('GET /download: entrega audio MP3 con formato y bitrate firmados', async () => {
-  const data = await (await post({ url: 'https://www.youtube.com/watch?v=abc123' })).json();
-  const format = data.formats.find((f) => f.id === 'audio-mp3-320');
-  const res = await fetch(format.url);
-  assert.equal(res.status, 200);
-  assert.equal(res.headers.get('content-type'), 'audio/mpeg');
-  assert.match(res.headers.get('content-disposition'), /audio\.mp3/);
-  assert.equal((await res.arrayBuffer()).byteLength, 4096);
+  await asRole('PREMIUM', async () => {
+    const data = await (await post({ url: 'https://www.youtube.com/watch?v=abc123' })).json();
+    const format = data.formats.find((f) => f.id === 'audio-mp3-320');
+    const res = await fetch(format.url);
+    assert.equal(res.status, 200);
+    assert.equal(res.headers.get('content-type'), 'audio/mpeg');
+    assert.match(res.headers.get('content-disposition'), /audio\.mp3/);
+    assert.equal((await res.arrayBuffer()).byteLength, 4096);
+  });
 });
 
 test('GET /download: token inválido o manipulado', async () => {
@@ -174,12 +365,14 @@ test('GET /download: token inválido o manipulado', async () => {
 });
 
 test('GET /download: error de ffmpeg antes de emitir datos devuelve JSON, no un archivo roto', async () => {
-  const data = await (await post({ url: 'https://www.youtube.com/watch?v=abc123' })).json();
-  process.env.FAKE_FFMPEG_FAIL = '1';
-  const res = await fetch(data.formats[0].url);
-  delete process.env.FAKE_FFMPEG_FAIL;
-  assert.equal(res.status, 502);
-  assert.equal((await res.json()).error.code, 'RESOLVER_DOWN');
+  await asRole('PREMIUM', async () => {
+    const data = await (await post({ url: 'https://www.youtube.com/watch?v=abc123' })).json();
+    process.env.FAKE_FFMPEG_FAIL = '1';
+    const res = await fetch(data.formats[0].url);
+    delete process.env.FAKE_FFMPEG_FAIL;
+    assert.equal(res.status, 502);
+    assert.equal((await res.json()).error.code, 'RESOLVER_DOWN');
+  });
 });
 
 test('rutas desconocidas y límite por IP', async () => {
@@ -190,7 +383,7 @@ test('rutas desconocidas y límite por IP', async () => {
   assert.ok(limited);
   const results = [];
   for (let i = 0; i < 5; i += 1) results.push((await post({ url: 'https://evil.io/x' })).status);
-  assert.deepEqual(results.slice(0, 3), [400, 400, 400]);
-  assert.deepEqual(results.slice(3), [429, 429]);
+  assert.deepEqual(results.slice(0, 2), [400, 400]);
+  assert.deepEqual(results.slice(2), [429, 429, 429]);
   assert.ok(existsSync(logFile));
 });

@@ -1,10 +1,47 @@
 services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-saveclip}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in backend/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-saveclip}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  migrate:
+    build:
+      context: .
+      target: build
+    restart: "no"
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-saveclip}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-saveclip}?schema=public
+    command: ["npm", "run", "db:migrate:deploy"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+
   saveclip-backend:
-    build: .
+    build:
+      context: .
+      target: production
     restart: unless-stopped
     env_file: .env
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-saveclip}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-saveclip}?schema=public
     ports:
       - "8787:8787"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
     # Endurecimiento: sin escritura en disco, sin privilegios y con límites de recursos.
     read_only: true
     tmpfs:
@@ -15,3 +52,6 @@ services:
     mem_limit: 768m
     cpus: 1.0
     pids_limit: 128
+
+volumes:
+  postgres_data:

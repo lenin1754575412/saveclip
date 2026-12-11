@@ -3,6 +3,7 @@ import { AppError } from '../api/errors';
 import { createHttpClient } from '../api/httpClient';
 import { parseResolveResult } from '../security/schemas';
 import { parseUrl, validateDownloadUrl } from '../security/validateUrl';
+import { getDeviceAuthorization } from '../api/deviceIdentity';
 
 /** Hosts a los que se permite http:// (solo desarrollo, para tu backend en la red local). */
 export function devHttpHosts() {
@@ -21,11 +22,17 @@ const hostOf = (url) => /^https?:\/\/([^/:?#]+)/i.exec(url)?.[1]?.toLowerCase() 
 type ApiResolverOptions = {
   baseURL?: string;
   client?: ReturnType<typeof createHttpClient>;
+  getAuthorization?: () => Promise<Record<string, string>>;
 };
 
-export function createApiResolver({ baseURL = env.resolverUrl, client }: ApiResolverOptions = {}) {
+export function createApiResolver({
+  baseURL = env.resolverUrl,
+  client,
+  getAuthorization,
+}: ApiResolverOptions = {}) {
   const http = client ?? createHttpClient(baseURL);
   const resolverHost = hostOf(baseURL);
+  const authorize = getAuthorization ?? (() => getDeviceAuthorization(baseURL));
 
   return {
     name: 'api',
@@ -33,7 +40,8 @@ export function createApiResolver({ baseURL = env.resolverUrl, client }: ApiReso
 
     async resolve(ctx) {
       // yt-dlp can take up to the backend's 30-second resolve limit; retries are manual in the sheet.
-      const { data } = await http.post('/resolve', { url: ctx.url });
+      const headers = await authorize();
+      const { data } = await http.post('/resolve', { url: ctx.url }, { headers });
       const result = parseResolveResult(data);
 
       // Cada formato debe ser https (o http solo en dev) y los "proxy" deben apuntar a TU backend.

@@ -1,14 +1,18 @@
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BackHandler, View } from 'react-native';
-import type { PlatformConfig } from '@/core/config/platforms';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { WebView, type WebViewProps } from 'react-native-webview';
 
 import { env } from '@/core/config/env';
-import { getPlatformById } from '@/core/config/platforms';
+import {
+  getPlatformById,
+  tiktokVideoUrlFromAppLink,
+  type PlatformConfig,
+} from '@/core/config/platforms';
 import { isNavigationAllowed } from '@/core/security/webviewGuards';
 import { DownloadFlowModals, useDownloadFlow } from '@/features/downloads';
+import { useAccountStore } from '@/features/account/account.store';
 import { useSettingsStore } from '@/features/settings/store/settings.store';
 import { showToast } from '@/shared/components';
 
@@ -33,6 +37,8 @@ function Browser({ platform }: { platform: PlatformConfig }) {
   const [nav, setNav] = useState({ canGoBack: false, canGoForward: false, url: platform.url });
   const [loading, setLoading] = useState({ active: true, progress: 0 });
   const detection = useMediaDetection(platform);
+  const { handleNavigation } = detection;
+  const role = useAccountStore((s) => s.role);
   const { begin, modalProps } = useDownloadFlow();
 
   // Botón físico "atrás" de Android: retrocede en el navegador antes de cerrarlo.
@@ -61,21 +67,55 @@ function Browser({ platform }: { platform: PlatformConfig }) {
   const modalActive = modalProps.sheet.visible && modalProps.sheet.status === 'loading';
 
   const onDetectPress = useCallback(() => {
+    if (platform.id === 'tiktok' && role === 'FREE') {
+      showToast('TikTok está disponible en los planes Premium y Admin', 'info');
+      return;
+    }
     if (!detected) {
       showToast('Abre un video concreto (no el inicio ni el feed) para descargarlo', 'info');
       return;
     }
     begin(detection.snapshot());
-  }, [detected, begin, detection]);
+  }, [detected, begin, detection, platform.id, role]);
 
   // Guardia de navegación: solo https y dominios de la plataforma (bloquea intent://, file://, etc.).
   const onShouldStart = useCallback(
     (request) => {
+      const tiktokVideoUrl =
+        platform.id === 'tiktok' ? tiktokVideoUrlFromAppLink(request.url) : null;
+      if (tiktokVideoUrl) {
+        handleNavigation({ url: tiktokVideoUrl });
+        return false;
+      }
+
       const allowed = isNavigationAllowed(request.url, platform, {
         isTopFrame: request.isTopFrame !== false,
       });
-      if (!allowed) showToast('Enlace bloqueado por seguridad', 'error');
+      const isTikTokAppLink =
+        platform.id === 'tiktok' && request.url.toLowerCase().startsWith('snssdk');
+      if (!allowed && !isTikTokAppLink) {
+        showToast(`Navegación a ${platform.name} bloqueada por seguridad`, 'error');
+      }
       return allowed;
+    },
+    [handleNavigation, platform],
+  );
+
+  const onWebViewError = useCallback(
+    (event) => {
+      setLoading((current) => ({ ...current, active: false }));
+      const { code, description } = event.nativeEvent;
+      showToast(`No se pudo cargar ${platform.name} (${code}): ${description}`, 'error');
+    },
+    [platform.name],
+  );
+
+  const onWebViewHttpError = useCallback(
+    (event) => {
+      const { statusCode, url } = event.nativeEvent;
+      if (!isNavigationAllowed(url, platform)) return;
+      setLoading((current) => ({ ...current, active: false }));
+      showToast(`${platform.name} respondió con error HTTP ${statusCode}`, 'error');
     },
     [platform],
   );
@@ -103,8 +143,21 @@ function Browser({ platform }: { platform: PlatformConfig }) {
         source={{ uri: platform.url }}
         style={{ flex: 1, backgroundColor: '#0C0E12' }}
         // Seguridad
-        originWhitelist={['https://*']}
+        originWhitelist={
+          platform.id === 'tiktok' ? ['https://*', 'snssdk*://*'] : ['https://*']
+        }
         onShouldStartLoadWithRequest={onShouldStart}
+        onError={onWebViewError}
+        onHttpError={onWebViewHttpError}
+        onRenderProcessGone={({ nativeEvent }) => {
+          setLoading((current) => ({ ...current, active: false }));
+          showToast(
+            nativeEvent.didCrash
+              ? `El navegador de ${platform.name} se cerró inesperadamente. Toca recargar.`
+              : `El navegador de ${platform.name} se cerró. Toca recargar.`,
+            'error',
+          );
+        }}
         allowFileAccess={false}
         allowFileAccessFromFileURLs={false}
         allowUniversalAccessFromFileURLs={false}

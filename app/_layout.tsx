@@ -11,6 +11,7 @@ import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { useStoreHydrated } from '@/core/storage';
+import { useAccountStore } from '@/features/account/account.store';
 import { downloadEngine, useQueueStore } from '@/features/downloads';
 import { useHistoryStore } from '@/features/history';
 import { useOnboardingStore } from '@/features/onboarding';
@@ -33,6 +34,7 @@ export default function RootLayout() {
   const onboardingReady = useStoreHydrated(useOnboardingStore);
   const queueReady = useStoreHydrated(useQueueStore);
   const historyReady = useStoreHydrated(useHistoryStore);
+  const loadAccount = useAccountStore((s) => s.load);
   const ready = fontsLoaded && settingsReady && onboardingReady && queueReady && historyReady;
 
   // Aplica la preferencia de tema guardada (system | light | dark).
@@ -46,7 +48,8 @@ export default function RootLayout() {
     if (!ready) return;
     SplashScreen.hideAsync();
     downloadEngine.init(); // arranca lo que haya quedado en cola
-  }, [ready]);
+    void loadAccount();
+  }, [ready, loadAccount]);
 
   if (!ready) return null;
 

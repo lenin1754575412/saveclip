@@ -3,7 +3,8 @@ import { useRouter } from 'expo-router';
 import { Alert, Pressable, View } from 'react-native';
 
 import { env } from '@/core/config/env';
-import { Icon } from '@/shared/components';
+import { useAccountStore } from '@/features/account/account.store';
+import { Icon, showToast } from '@/shared/components';
 
 /** Accesos directos al navegador interno de cada plataforma. */
 const ITEMS = [
@@ -20,6 +21,7 @@ const ICON_SHADOW = {
 };
 
 export function HomeActions() {
+  const router = useRouter();
   const showPlan = () => {
     const engine = env.provider === 'mock' ? 'simulador de descargas' : 'servicio de descargas conectado';
     Alert.alert(
@@ -28,16 +30,12 @@ export function HomeActions() {
     );
   };
 
-  const showLoginUnavailable = () => {
-    Alert.alert('Iniciar sesión', 'El inicio de sesión todavía no está disponible en esta versión.');
-  };
-
   return (
     <View className="flex-row items-center gap-1">
       <Pressable
         accessibilityRole="button"
         accessibilityLabel="Iniciar sesión"
-        onPress={showLoginUnavailable}
+        onPress={() => router.push('/account')}
         className="h-10 w-10 items-center justify-center active:opacity-70"
       >
         <Icon name="person" size={22} color="#FFFFFF" style={ICON_SHADOW} />
@@ -56,6 +54,8 @@ export function HomeActions() {
 
 export function CompatChips() {
   const router = useRouter();
+  const role = useAccountStore((s) => s.role);
+  const accountStatus = useAccountStore((s) => s.status);
 
   return (
     <View className="h-12 items-center justify-center">
@@ -65,7 +65,13 @@ export function CompatChips() {
             key={item.label}
             accessibilityRole="button"
             accessibilityLabel={`Abrir ${item.label}`}
-            onPress={() => router.push(`/browser/${item.platform}`)}
+            onPress={() => {
+              if (item.platform === 'tiktok' && role === 'FREE' && accountStatus === 'ready') {
+                showToast('TikTok está disponible en los planes Premium y Admin', 'info');
+                return;
+              }
+              router.push(`/browser/${item.platform}`);
+            }}
             className="items-center justify-center active:opacity-70"
             style={{ width: 42, height: 42 }}
           >

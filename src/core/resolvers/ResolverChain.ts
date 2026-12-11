@@ -36,6 +36,9 @@ const FINAL_CODES: ReadonlySet<AppErrorCode> = new Set([
   ErrorCode.PRIVATE_CONTENT,
   ErrorCode.DRM_PROTECTED,
   ErrorCode.RATE_LIMITED,
+  ErrorCode.UNAUTHORIZED,
+  ErrorCode.PLAN_REQUIRED,
+  ErrorCode.ACCOUNT_SUSPENDED,
 ]);
 
 /**

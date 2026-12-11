@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Animated, Text as RNText, View } from 'react-native';
-import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { create } from 'zustand';
 
 import { Icon } from '@/shared/components/Icon';
@@ -37,7 +36,6 @@ const TONES = {
 export function ToastHost() {
   const toast = useToastStore((s) => s.toast);
   const hide = useToastStore((s) => s.hide);
-  const insets = useSafeAreaInsets();
   const [opacity] = useState(() => new Animated.Value(0));
 
   useEffect(() => {
@@ -58,7 +56,16 @@ export function ToastHost() {
     <Animated.View
       pointerEvents="none"
       accessibilityLiveRegion="polite"
-      style={{ opacity, position: 'absolute', left: 16, right: 16, top: insets.top + 12 }}
+      style={{
+        opacity,
+        position: 'absolute',
+        left: 0,
+        right: 0,
+        top: 0,
+        bottom: 0,
+        justifyContent: 'center',
+        paddingHorizontal: 16,
+      }}
     >
       <View className="flex-row items-center gap-3 rounded-2xl border border-outline bg-surface px-4 py-3 dark:border-outline-dark dark:bg-surface-dark">
         <Icon name={tone.icon} size={20} color={tone.color} />

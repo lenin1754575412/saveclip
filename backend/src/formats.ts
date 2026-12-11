@@ -20,7 +20,7 @@ import type {
  *    YouTube (≥720p llega separado) y en TikTok (exige cabeceras). Cuesta ancho de banda del servidor.
  */
 const STANDARD = [144, 240, 360, 480, 720, 1080, 1440, 2160, 4320];
-const AVAILABLE_VIDEO_HEIGHTS = new Set([360, 480, 720, 1080, 2160]);
+const AVAILABLE_VIDEO_HEIGHTS = new Set(STANDARD);
 const MIME: Record<string, string> = {
   mp4: 'video/mp4',
   webm: 'video/webm',
@@ -132,12 +132,31 @@ const qualityName = (h: number) =>
 /** Construye la respuesta de /resolve. */
 export function buildResolveResponse(
   info: YtdlpInfo,
-  { pageUrl, config, now = Date.now() }: { pageUrl: string; config: BackendConfig; now?: number },
+  {
+    pageUrl,
+    config,
+    userId,
+    deviceId,
+    maxVideoHeight = null,
+    maxAudioBitrate = null,
+    now = Date.now(),
+  }: {
+    pageUrl: string;
+    config: BackendConfig;
+    userId: string;
+    deviceId: string;
+    maxVideoHeight?: number | null;
+    maxAudioBitrate?: number | null;
+    now?: number;
+  },
 ) {
   const all = info.formats ?? [];
   if (all.length > 0 && all.every((f) => f.has_drm)) throw new ApiError('DRM_PROTECTED');
 
-  const heights = availableHeights(info);
+  const heights = availableHeights(info).filter(
+    (height) => maxVideoHeight === null || height <= maxVideoHeight,
+  );
+  const platform = platformOf(hostOf(pageUrl)) ?? 'youtube';
 
   const formats: Omit<ResolveFormat, 'quality'>[] = [];
   for (const height of heights) {
@@ -167,7 +186,7 @@ export function buildResolveResponse(
       });
     } else {
       const token = signToken(
-        { u: pageUrl, h: height },
+        { u: pageUrl, uid: userId, did: deviceId, p: platform, h: height },
         config.appSecret,
         config.tokenTtlSeconds,
         now,
@@ -188,9 +207,19 @@ export function buildResolveResponse(
   const audioStream = selectAudioStream(info);
   if (audioStream) {
     for (const output of AUDIO_OUTPUTS) {
-      for (const audioBitrate of AUDIO_BITRATES) {
+      for (const audioBitrate of AUDIO_BITRATES.filter(
+        (value) => maxAudioBitrate === null || value <= maxAudioBitrate,
+      )) {
         const token = signToken(
-          { u: pageUrl, mediaType: 'audio', ext: output.ext, bitrate: audioBitrate },
+          {
+            u: pageUrl,
+            uid: userId,
+            did: deviceId,
+            p: platform,
+            mediaType: 'audio',
+            ext: output.ext,
+            bitrate: audioBitrate,
+          },
           config.appSecret,
           config.tokenTtlSeconds,
           now,
@@ -220,7 +249,7 @@ export function buildResolveResponse(
       : null;
   return {
     id: String(info.id ?? 'video').slice(0, 120),
-    platform: platformOf(hostOf(pageUrl)) ?? 'youtube',
+    platform,
     title: String(info.title ?? 'Video').slice(0, 300),
     thumbnail: thumb,
     duration: Number.isFinite(info.duration) ? info.duration : null,

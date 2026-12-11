@@ -1,8 +1,10 @@
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { Alert, Switch, TextInput, View } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 
 import { env } from '@/core/config/env';
+import { useAccountStore } from '@/features/account/account.store';
 import { features } from '@/core/config/features';
 import { usePermissions } from '@/core/permissions';
 import { QUALITY_OPTIONS } from '@/core/resolvers';
@@ -42,6 +44,7 @@ export function SettingsScreen() {
   const router = useRouter();
   const { colors } = useTheme();
   const s = useSettingsStore();
+  const account = useAccountStore();
   const permission = usePermissions();
   const [album, setAlbum] = useState(s.albumName);
 
@@ -67,11 +70,40 @@ export function SettingsScreen() {
     }
   };
 
+  const copyUserId = async () => {
+    if (!account.userId) return;
+    await Clipboard.setStringAsync(account.userId);
+    showToast('ID de usuario copiado', 'success');
+  };
+
+  const planLabel = {
+    FREE: 'Gratis',
+    PREMIUM: 'Premium',
+    ADMIN: 'Admin',
+  }[account.role];
+
   return (
     <Screen scroll>
       <Header title="Ajustes" />
 
       <View className="gap-3">
+        <Row title="Cuenta y plan">
+          <Text variant="label">{account.status === 'loading' ? 'Verificando…' : planLabel}</Text>
+          {account.error ? <Text variant="caption" tone="error">{account.error}</Text> : null}
+          {account.userId ? (
+            <Button label="Copiar ID de usuario" variant="outlined" onPress={copyUserId} />
+          ) : null}
+          <Button
+            label="Actualizar plan"
+            variant="secondary"
+            loading={account.status === 'loading'}
+            onPress={() => void account.load()}
+          />
+          <Text variant="caption" tone="muted">
+            Los cambios de plan se asignan manualmente por ahora; los pagos aún no están conectados.
+          </Text>
+        </Row>
+
         <Row title="Calidad por defecto">
           <Text variant="caption" tone="muted">
             Si el video no tiene esa calidad, se elige la más cercana disponible.

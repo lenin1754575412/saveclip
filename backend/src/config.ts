@@ -10,6 +10,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig 
   if (!appSecret && env.NODE_ENV === 'production') {
     throw new Error('APP_SECRET es obligatorio en producción (mínimo 32 caracteres aleatorios).');
   }
+  if (!env.DATABASE_URL && env.NODE_ENV === 'production') {
+    throw new Error('DATABASE_URL es obligatorio en producción.');
+  }
   return {
     port: int(env.PORT, 8787),
     host: env.HOST || '0.0.0.0',
@@ -24,6 +27,9 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BackendConfig 
     maxConcurrentStreams: int(env.MAX_CONCURRENT_STREAMS, 2),
     maxConcurrentResolves: int(env.MAX_CONCURRENT_RESOLVES, 3),
     ratePerMinute: int(env.RATE_PER_MINUTE, 20),
+    freeMaxVideoHeight: int(env.FREE_MAX_VIDEO_HEIGHT, 480),
+    freeMaxAudioBitrate: int(env.FREE_MAX_AUDIO_BITRATE, 192),
+    extractorVersion: (env.YTDLP_VERSION || 'unknown').slice(0, 64),
     // Cabecera con la IP real si estás detrás de Cloudflare ('cf-connecting-ip'). Vacío = IP del socket.
     clientIpHeader: (env.CLIENT_IP_HEADER || '').toLowerCase(),
     tokenTtlSeconds: int(env.TOKEN_TTL_SECONDS, 900),

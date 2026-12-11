@@ -28,6 +28,25 @@ export const resolveResultSchema = z.object({
   formats: z.array(formatSchema).min(1).max(30),
 });
 
+export const accountResponseSchema = z.object({
+  userId: z.string().uuid(),
+  deviceId: z.string().uuid(),
+  role: z.enum(['FREE', 'PREMIUM', 'ADMIN']),
+  status: z.enum(['ACTIVE', 'SUSPENDED']),
+  entitlements: z.object({
+    platforms: z.array(z.string()),
+    maxVideoHeight: z.number().int().positive().nullable(),
+    maxAudioBitrate: z.number().int().positive().nullable(),
+    whatsapp: z.boolean(),
+  }),
+});
+
+export function parseAccountResponse(data) {
+  const parsed = accountResponseSchema.safeParse(data);
+  if (!parsed.success) throw new AppError('INVALID_RESPONSE');
+  return parsed.data;
+}
+
 export function parseResolveResult(data) {
   const parsed = resolveResultSchema.safeParse(data);
   if (!parsed.success) throw new AppError('INVALID_RESPONSE');

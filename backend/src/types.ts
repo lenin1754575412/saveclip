@@ -12,6 +12,9 @@ export interface BackendConfig {
   maxConcurrentResolves: number;
   ratePerMinute: number;
   clientIpHeader: string;
+  freeMaxVideoHeight: number;
+  freeMaxAudioBitrate: number;
+  extractorVersion: string;
   tokenTtlSeconds: number;
   infoCacheSeconds: number;
   directHosts: string[];
